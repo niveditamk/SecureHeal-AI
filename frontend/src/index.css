@@ -5,24 +5,92 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: #f6f7f4;
+  html {
+    font-family: "IBM Plex Sans", "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px;
+    color: #242927;
+    background-color: #F7F7F3;
   }
-  .dark body {
-    background-color: #0b111a;
+
+  html.dark {
+    color: #E9EFEB;
+    background-color: #161D1B;
   }
-  code, pre, .font-mono {
-    font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, monospace;
+
+  code, pre, kbd, .font-mono {
+    font-family: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
   }
 }
 
-.blueprint-grid {
-  background-image: radial-gradient(rgba(15, 118, 110, 0.14) 1px, transparent 1px);
-  background-size: 20px 20px;
+.sh-panel {
+  background-color: #FFFFFF;
+  border: 1px solid #DFE4E0;
+  border-radius: 8px;
 }
 
-.dark .blueprint-grid {
-  background-image: radial-gradient(rgba(45, 212, 191, 0.12) 1px, transparent 1px);
-  background-size: 20px 20px;
+.dark .sh-panel {
+  background-color: #202925;
+  border-color: #35433D;
+}
+
+.sh-btn-primary {
+  background-color: #176B5B;
+  color: #FFFFFF;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.sh-btn-primary:hover:not(:disabled) {
+  background-color: #125649;
+}
+
+.sh-btn-secondary {
+  background-color: #FFFFFF;
+  color: #242927;
+  border: 1px solid #DFE4E0;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.dark .sh-btn-secondary {
+  background-color: #202925;
+  color: #E9EFEB;
+  border-color: #35433D;
+}
+
+.sh-btn-secondary:hover:not(:disabled) {
+  background-color: #EEF1ED;
+}
+
+.dark .sh-btn-secondary:hover:not(:disabled) {
+  background-color: #27332E;
+}
+
+.sh-input {
+  border: 1px solid #DFE4E0;
+  border-radius: 6px;
+  background-color: #FFFFFF;
+  color: #242927;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dark .sh-input {
+  border-color: #35433D;
+  background-color: #161D1B;
+  color: #E9EFEB;
+}
+
+.sh-input:focus {
+  outline: none;
+  border-color: #176B5B;
+  box-shadow: 0 0 0 2px rgba(23, 107, 91, 0.15);
 }

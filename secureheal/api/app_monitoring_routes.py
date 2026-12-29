@@ -14,9 +14,11 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from secureheal.auth.dependencies import get_current_user, require_roles
+from secureheal.auth.security import decode_access_token
 from secureheal.config import settings
 from secureheal.core.events import event_bus
 from secureheal.core.logging_config import get_recent_logs
+from secureheal.db import session as db_session
 from secureheal.db.models import (
     Application,
     ApplicationEnvironment,
@@ -472,13 +474,32 @@ async def get_recent_events(
 async def sse_stream(
     request: Request,
     last_event_id: int | None = Query(default=None),
-    current_user: User = Depends(get_current_user),
+    token: str | None = Query(default=None, include_in_schema=False),
 ):
+    # Authenticate and release the database session BEFORE opening the infinite SSE stream
+    auth_header = request.headers.get("Authorization", "")
+    raw_token = auth_header[7:].strip() if auth_header.startswith("Bearer ") else token
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        payload = decode_access_token(raw_token)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired authentication token")
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid token subject")
+
+    async with db_session.async_session_factory() as session:
+        user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if not user or not user.is_active:
+            raise HTTPException(status_code=401, detail="User account not found or inactive")
+        username = user.username
+
     header_id = request.headers.get("Last-Event-ID")
     resolved_last = int(header_id) if header_id and header_id.isdigit() else last_event_id
 
     async def _gen():
-        yield f"event: connected\ndata: {json.dumps({'user': current_user.username})}\n\n"
+        yield f"event: connected\ndata: {json.dumps({'user': username})}\n\n"
         async for evt in event_bus.subscribe(last_event_id=resolved_last):
             if await request.is_disconnected():
                 break
