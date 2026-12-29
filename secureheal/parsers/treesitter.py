@@ -13,23 +13,27 @@ Integrates with Context Intelligence Agent and Evidence Correlator.
 from __future__ import annotations
 
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("secureheal.parsers.treesitter")
 
-# Try to import tree-sitter; gracefully fall back if not available
-try:
-    from tree_sitter import Language, Node, Parser
-    from tree_sitter_javalanguage import language as java_language
-    TREE_SITTER_AVAILABLE = True
-    logger.info("Tree-sitter with Java language support available")
-except ImportError:
-    TREE_SITTER_AVAILABLE = False
-    java_language = None
-    Language = Node = Parser = None
-    logger.warning("Tree-sitter not available — running in fallback mode")
+# Native tree_sitter bindings (_binding.pyd) are opt-in on Windows to prevent
+# Smart App Control popups for unsigned native wheels; Python uses stdlib ast
+# and Java uses pure-Python structural parsing by default.
+TREE_SITTER_AVAILABLE = False
+java_language = None
+Language = Node = Parser = None
+if os.getenv("SECUREHEAL_ENABLE_TREE_SITTER") == "1":
+    try:
+        from tree_sitter import Language, Node, Parser  # type: ignore
+        from tree_sitter_javalanguage import language as java_language  # type: ignore
+        TREE_SITTER_AVAILABLE = True
+        logger.info("Tree-sitter with Java language support available")
+    except (ImportError, OSError):
+        logger.info("Tree-sitter native bindings unavailable — using AST/structural parser")
 
 
 class ParsedFunction:
