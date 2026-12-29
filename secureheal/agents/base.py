@@ -61,7 +61,8 @@ class BaseAgent(ABC):
 
         if not status["available"]:
             raise ProviderUnavailableError(
-                "No AI provider API key or local Ollama model configured. Set GOOGLE_API_KEY, OPENAI_API_KEY, or MODEL_NAME=ollama/<model> in .env"
+                "No AI provider API key or local Ollama model configured. "
+                "Set GOOGLE_API_KEY, OPENAI_API_KEY, or MODEL_NAME=ollama/<model> in .env"
             )
 
         if status["active_provider"] == "google_gemini":
@@ -89,11 +90,12 @@ class BaseAgent(ABC):
 
         # Ollama via OpenAI-compatible local endpoint
         from langchain_openai import ChatOpenAI
+        from pydantic import SecretStr
 
         ollama_model = model_name.split("/", 1)[-1]
         return ChatOpenAI(
             model=ollama_model,
-            api_key="ollama",
+            api_key=SecretStr("ollama"),
             base_url=f"{settings.OLLAMA_BASE_URL.rstrip('/')}/v1",
             temperature=temperature,
         )
@@ -123,7 +125,9 @@ class BaseAgent(ABC):
                 return parse_json_payload(str(response.content)), attempt
             except (asyncio.TimeoutError, json.JSONDecodeError, Exception) as exc:
                 last_err = exc
-                logger.warning("[%s] Attempt %d/%d failed: %s", self.name, attempt + 1, retries + 1, exc)
+                logger.warning(
+                    "[%s] Attempt %d/%d failed: %s", self.name, attempt + 1, retries + 1, exc
+                )
                 if attempt < retries:
                     await asyncio.sleep(0.5 * (attempt + 1))
 
@@ -153,7 +157,9 @@ class BaseAgent(ABC):
         }
         log = list(state.get("workflow_log", []))
         log.append(entry)
-        logger.info("[%s] (%s, %.1fms) %s — %s", self.name, status, duration_ms, action, safe_details)
+        logger.info(
+            "[%s] (%s, %.1fms) %s — %s", self.name, status, duration_ms, action, safe_details
+        )
         event_bus.publish(
             "agent.activity",
             {

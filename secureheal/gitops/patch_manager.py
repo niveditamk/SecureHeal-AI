@@ -10,15 +10,15 @@ from __future__ import annotations
 import difflib
 import logging
 import subprocess
-import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 logger = logging.getLogger("secureheal.gitops.patch_manager")
 
 
 class PatchResult:
     """Result of a patch operation."""
+
     def __init__(
         self,
         success: bool,
@@ -62,11 +62,17 @@ class PatchManager:
                 timeout=10,
             )
             if result.returncode == 0:
-                self.repo_path = str(Path(subprocess.check_output(
-                    ["git", "rev-parse", "--git-dir"],
-                    cwd=self.repo_path,
-                    timeout=10,
-                ).decode().strip()).parent)
+                self.repo_path = str(
+                    Path(
+                        subprocess.check_output(
+                            ["git", "rev-parse", "--git-dir"],
+                            cwd=self.repo_path,
+                            timeout=10,
+                        )
+                        .decode()
+                        .strip()
+                    ).parent
+                )
                 logger.info("Git repository initialized at %s", self.repo_path)
             else:
                 logger.warning("Not a Git repository at %s", self.repo_path)
@@ -86,6 +92,7 @@ class PatchManager:
         try:
             # Create a rollback point via the RollbackManager
             from secureheal.governance.rollback import RollbackManager
+
             rm = RollbackManager()
             point = rm.create_rollback_point(
                 service_name="unknown",
@@ -101,6 +108,7 @@ class PatchManager:
                 backup_dir = Path(self.repo_path) / ".secureheal" / "backups"
                 backup_dir.mkdir(parents=True, exist_ok=True)
                 import shutil
+
                 # Copy all Python files
                 for py_file in Path(self.repo_path).rglob("*.py"):
                     if ".secureheal" not in str(py_file):
@@ -188,7 +196,11 @@ class PatchManager:
             )
 
             if result.returncode != 0:
-                error_msg = f"Failed to create branch {branch_name}: {result.stderr}" if result.stderr else "Failed to create branch " + branch_name
+                error_msg = (
+                    f"Failed to create branch {branch_name}: {result.stderr}"
+                    if result.stderr
+                    else "Failed to create branch " + branch_name
+                )
                 logger.error(error_msg)
                 return (None, error_msg)
 
@@ -223,7 +235,6 @@ class PatchManager:
         Returns:
             PatchResult with success/failure status
         """
-        diff_path = None
         original_backup = None
 
         try:
@@ -243,7 +254,6 @@ class PatchManager:
                 diff_file = Path(self.repo_path) / ".secureheal" / f"diff_{Path(file_path).name}"
                 diff_file.parent.mkdir(parents=True, exist_ok=True)
                 diff_file.write_text(diff, encoding="utf-8")
-                diff_path = str(diff_file)
                 logger.debug("Saved diff to %s", diff_file)
 
             # Write the patched code
@@ -300,6 +310,7 @@ class PatchManager:
 
             # Create a rollback point
             from secureheal.governance.rollback import RollbackManager
+
             rm = RollbackManager()
             rm.create_rollback_point(
                 service_name=file_path,
@@ -346,6 +357,7 @@ class PatchManager:
         try:
             # Use the RollbackManager
             from secureheal.governance.rollback import RollbackManager
+
             rm = RollbackManager()
             result = rm.execute_rollback(rollback_id)
 
@@ -364,7 +376,7 @@ class PatchManager:
                 )
                 return False
 
-        except Exception as e:
+        except Exception:
             logger.exception("Error during rollback to %s", rollback_id)
             return False
 

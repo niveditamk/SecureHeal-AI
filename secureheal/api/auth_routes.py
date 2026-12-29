@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from secureheal.auth.dependencies import get_current_user, require_roles
@@ -106,7 +106,9 @@ async def login(
             ip_address=ip,
         )
         await session.commit()
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password"
+        )
 
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
@@ -139,7 +141,9 @@ async def register(
     if not settings.ALLOW_SELF_REGISTRATION:
         raise HTTPException(status_code=403, detail="Self-registration is disabled")
     existing = (
-        await session.execute(select(User).where(or_(User.username == req.username, User.email == req.email)))
+        await session.execute(
+            select(User).where(or_(User.username == req.username, User.email == req.email))
+        )
     ).scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=409, detail="Username or email already registered")
@@ -272,7 +276,9 @@ async def confirm_password_reset(
 
 @users_router.get("")
 async def list_users(
-    current_user: User = Depends(require_roles("Administrator", "Developer", "Reviewer", "Researcher", "Read-only Viewer")),
+    current_user: User = Depends(
+        require_roles("Administrator", "Developer", "Reviewer", "Researcher", "Read-only Viewer")
+    ),
     session: AsyncSession = Depends(get_session),
 ):
     rows = list((await session.execute(select(User).order_by(User.created_at))).scalars().all())
@@ -288,7 +294,9 @@ async def create_user(
     if req.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail=f"Invalid role. Allowed: {VALID_ROLES}")
     existing = (
-        await session.execute(select(User).where(or_(User.username == req.username, User.email == req.email)))
+        await session.execute(
+            select(User).where(or_(User.username == req.username, User.email == req.email))
+        )
     ).scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=409, detail="Username or email already exists")

@@ -1,4 +1,4 @@
-"""Application registration, live monitoring, notifications, audit, settings, and SSE event routes."""
+"""Application registration, live monitoring, notifications, audit, settings, and SSE routes."""
 
 from __future__ import annotations
 
@@ -50,7 +50,9 @@ class ApplicationCreateRequest(BaseModel):
     current_version: str = "1.0.0"
     health_check_url: str = "http://127.0.0.1:8080/health"
     health_check_config: dict[str, Any] = Field(default_factory=lambda: {"timeout_seconds": 3.0})
-    monitoring_config: dict[str, Any] = Field(default_factory=lambda: {"interval_seconds": 5, "auto_incident": True})
+    monitoring_config: dict[str, Any] = Field(
+        default_factory=lambda: {"interval_seconds": 5, "auto_incident": True}
+    )
     status: str = "registered"
 
 
@@ -108,7 +110,9 @@ async def register_application(
 ):
     repo = SecureHealRepository(session)
     if await repo.get_application(req.local_project_id) or await repo.get_application(req.name):
-        raise HTTPException(status_code=409, detail="Application name or project ID already registered")
+        raise HTTPException(
+            status_code=409, detail="Application name or project ID already registered"
+        )
     app = Application(
         name=req.name,
         description=req.description,
@@ -148,7 +152,15 @@ async def get_application(
     if not app:
         raise HTTPException(status_code=404, detail="Application not found")
     envs = list(
-        (await session.execute(select(ApplicationEnvironment).where(ApplicationEnvironment.application_id == app.id))).scalars().all()
+        (
+            await session.execute(
+                select(ApplicationEnvironment).where(
+                    ApplicationEnvironment.application_id == app.id
+                )
+            )
+        )
+        .scalars()
+        .all()
     )
     return {
         "application": _app_dict(app),
@@ -427,7 +439,9 @@ async def upsert_model_config(
     current_user: User = Depends(require_roles("Administrator")),
     session: AsyncSession = Depends(get_session),
 ):
-    existing = (await session.execute(select(ModelConfiguration).where(ModelConfiguration.name == req.name))).scalar_one_or_none()
+    existing = (
+        await session.execute(select(ModelConfiguration).where(ModelConfiguration.name == req.name))
+    ).scalar_one_or_none()
     if existing:
         existing.provider = req.provider
         existing.model_name = req.model_name

@@ -42,7 +42,8 @@ class RecoveryGovernanceAgent(BaseAgent):
         eligible_pairs = [
             (i, p, verification[i] if i < len(verification) else {})
             for i, p in enumerate(patches)
-            if p.get("eligible") or (
+            if p.get("eligible")
+            or (
                 (verification[i] if i < len(verification) else {}).get("functional_pass")
                 and (verification[i] if i < len(verification) else {}).get("security_pass")
                 and (verification[i] if i < len(verification) else {}).get("regression_pass")
@@ -57,7 +58,10 @@ class RecoveryGovernanceAgent(BaseAgent):
                 "current_phase": "governance_review",
                 "workflow_log": self.log_action(
                     state,
-                    "No candidates satisfied mandatory verification criteria — requesting developer investigation",
+                    (
+                        "No candidates satisfied mandatory verification criteria — "
+                        "requesting developer investigation"
+                    ),
                     status="FAILED",
                     duration_ms=dur,
                 ),

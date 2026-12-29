@@ -69,7 +69,9 @@ class RootCauseAgent(BaseAgent):
                     id=str(ev.get("id", f"ev-{idx}")),
                     source=src,
                     type=str(ev.get("type", "event")),
-                    content=ev.get("content", ev) if isinstance(ev.get("content"), dict) else {"raw": str(ev)},
+                    content=ev.get("content", ev)
+                    if isinstance(ev.get("content"), dict)
+                    else {"raw": str(ev)},
                     severity=ev.get("severity"),
                 )
             )

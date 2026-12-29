@@ -28,8 +28,7 @@ class RedactingFilter(logging.Filter):
                 )
             elif isinstance(record.args, dict):
                 record.args = {
-                    k: redact_text(v) if isinstance(v, str) else v
-                    for k, v in record.args.items()
+                    k: redact_text(v) if isinstance(v, str) else v for k, v in record.args.items()
                 }
         return True
 

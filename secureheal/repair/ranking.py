@@ -60,7 +60,9 @@ def evaluate_and_rank_candidates(
 
         orig_lines = max(1, len(str(cand.get("original_code", "")).splitlines()))
         diff_lines = len(str(cand.get("diff", "")).splitlines())
-        maint_score = max(0.2, min(1.0, 1.0 - max(0, diff_lines - orig_lines) / max(20, orig_lines * 4)))
+        maint_score = max(
+            0.2, min(1.0, 1.0 - max(0, diff_lines - orig_lines) / max(20, orig_lines * 4))
+        )
 
         weighted = (
             settings.WEIGHT_FUNCTIONAL * func_score

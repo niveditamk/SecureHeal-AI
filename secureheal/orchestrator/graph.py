@@ -6,12 +6,13 @@ import logging
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
 from sqlalchemy import select
 
+import secureheal.db.session as db_session
 from secureheal.config import PROJECT_ROOT, settings
 from secureheal.core.events import event_bus
 from secureheal.core.redaction import redact_data
@@ -20,15 +21,12 @@ from secureheal.db.models import (
     ApprovalRequest,
     DigitalTwin,
     Evidence,
-    Incident,
-    KnowledgeMemory,
     RepairCandidate,
     RootCause,
     VerificationResult,
     WorkflowExecution,
 )
-from secureheal.db.repository import SecureHealRepository, compute_code_hash
-import secureheal.db.session as db_session
+from secureheal.db.repository import SecureHealRepository
 from secureheal.knowledge.graph import knowledge_graph
 from secureheal.knowledge.retrieval import knowledge_base
 from secureheal.orchestrator.state import SecureHealState
@@ -75,7 +73,9 @@ async def gather_context(state: SecureHealState) -> dict:
 
 async def retrieve_knowledge(state: SecureHealState) -> dict:
     """Query RAG knowledge memory for verified patterns and past pitfalls."""
-    cwe = str((state.get("threat_report") or {}).get("cwe_id", state.get("incident_classification", "")))
+    cwe = str(
+        (state.get("threat_report") or {}).get("cwe_id", state.get("incident_classification", ""))
+    )
     lang = str(state.get("language", "python"))
     hits = knowledge_base.query_repair_patterns(cwe, lang, k=3)
     entry = {
@@ -141,9 +141,16 @@ def should_continue_after_verification(state: SecureHealState) -> str:
 
     retry_count = int(state.get("retry_count", 0))
     if retry_count < settings.MAX_RETRIES:
-        logger.info("Verification failed — retrying repair (attempt %d/%d).", retry_count + 1, settings.MAX_RETRIES)
+        logger.info(
+            "Verification failed — retrying repair (attempt %d/%d).",
+            retry_count + 1,
+            settings.MAX_RETRIES,
+        )
         return "retry_repairs"
-    logger.warning("Verification failed after %d retries — stopping for developer investigation.", settings.MAX_RETRIES)
+    logger.warning(
+        "Verification failed after %d retries — stopping for developer investigation.",
+        settings.MAX_RETRIES,
+    )
     return "end"
 
 
@@ -208,7 +215,9 @@ async def run_pipeline(
 ) -> SecureHealState:
     """Run the LangGraph pipeline up to the Human Approval Gate."""
     resolved_source = source_dir or str(
-        PROJECT_ROOT / "target_services" / ("java_spring_boot" if language == "java" else "python_fastapi")
+        PROJECT_ROOT
+        / "target_services"
+        / ("java_spring_boot" if language == "java" else "python_fastapi")
     )
     initial_state: SecureHealState = {
         "incident_id": incident_id,
@@ -234,16 +243,18 @@ async def run_pipeline(
         "cancelled": False,
     }
     thread_id = f"thread-{incident_id}-{uuid.uuid4().hex[:6]}"
-    result = await workflow.ainvoke(
-        initial_state,
-        config={"configurable": {"thread_id": thread_id}},
+    result: dict[str, Any] = dict(
+        await workflow.ainvoke(
+            initial_state,
+            config={"configurable": {"thread_id": thread_id}},
+        )
     )
     # Mark explicit status if verification exhausted retries or AI provider unavailable
     if result.get("error") and "No AI provider" in str(result.get("error")):
         result["deployment_status"] = "provider_unavailable"
     elif result.get("verification_results") and not result.get("approved_patch"):
         result["deployment_status"] = "developer_investigation_required"
-    return result
+    return cast(SecureHealState, result)  # type: ignore[return-value]
 
 
 async def run_persistent_workflow(
@@ -262,16 +273,26 @@ async def run_persistent_workflow(
         app = await session.get(Application, inc.application_id) if inc.application_id else None
         if not app:
             app = (
-                await session.execute(select(Application).where(Application.name == inc.service_name))
+                await session.execute(
+                    select(Application).where(Application.name == inc.service_name)
+                )
             ).scalar_one_or_none()
 
-        source_dir = app.source_path if app else str(
-            PROJECT_ROOT / "target_services" / ("java_spring_boot" if inc.language == "java" else "python_fastapi")
+        source_dir = (
+            app.source_path
+            if app
+            else str(
+                PROJECT_ROOT
+                / "target_services"
+                / ("java_spring_boot" if inc.language == "java" else "python_fastapi")
+            )
         )
 
         # Load DB evidence + collect source code if missing
         db_ev = list(
-            (await session.execute(select(Evidence).where(Evidence.incident_id == inc.id))).scalars().all()
+            (await session.execute(select(Evidence).where(Evidence.incident_id == inc.id)))
+            .scalars()
+            .all()
         )
         evidence_payload = [
             {
@@ -290,15 +311,24 @@ async def run_persistent_workflow(
             for item in src_items[:3]:
                 created_ev = await repo.add_evidence_items(
                     inc.id,
-                    [{"source": item.source.value, "type": item.type, "severity": "info", "content": item.content}],
+                    [
+                        {
+                            "source": item.source.value,
+                            "type": item.type,
+                            "severity": "info",
+                            "content": item.content,
+                        }
+                    ],
                 )
-                evidence_payload.append({
-                    "id": created_ev[0].id,
-                    "source": item.source.value,
-                    "type": item.type,
-                    "severity": "info",
-                    "content": created_ev[0].content,
-                })
+                evidence_payload.append(
+                    {
+                        "id": created_ev[0].id,
+                        "source": item.source.value,
+                        "type": item.type,
+                        "severity": "info",
+                        "content": created_ev[0].content,
+                    }
+                )
 
         wf = WorkflowExecution(
             incident_id=inc.id,
@@ -314,7 +344,7 @@ async def run_persistent_workflow(
         ai_status = settings.ai_provider_status()
 
         if ai_status["available"]:
-            result = await run_pipeline(
+            pipeline_res = await run_pipeline(
                 incident_id=inc.incident_code,
                 service_name=inc.service_name,
                 language=inc.language,
@@ -323,12 +353,16 @@ async def run_persistent_workflow(
                 source_dir=source_dir,
                 application_version=inc.application_version,
             )
+            result: dict[str, Any] = dict(pipeline_res)
         elif allow_deterministic_demo_fallback:
             # Explicit demonstration/offline recipe fallback (never silent when AI mode required)
             from secureheal.dashboard.offline_store import run_offline_pipeline
-            from secureheal.verification.runner import verification_runner
+            from secureheal.governance.risk_engine import (
+                build_xai_report,
+                compute_deterministic_risk,
+            )
             from secureheal.repair.ranking import evaluate_and_rank_candidates
-            from secureheal.governance.risk_engine import build_xai_report, compute_deterministic_risk
+            from secureheal.verification.runner import verification_runner
 
             _, off_res = run_offline_pipeline(
                 incident_id=inc.incident_code,
@@ -384,9 +418,19 @@ async def run_persistent_workflow(
                     **best_cand,
                     "governance": {
                         "selected_patch_index": 0,
-                        "risk_summary": {"risk_level": risk["risk_level"].lower(), "risk_score": risk["risk_score"], "factors": risk["factors"], "contributions": risk.get("contributions", {})},
+                        "risk_summary": {
+                            "risk_level": risk["risk_level"].lower(),
+                            "risk_score": risk["risk_score"],
+                            "factors": risk["factors"],
+                            "contributions": risk.get("contributions", {}),
+                        },
                         "xai_report": xai,
-                        "rollback_plan": {"steps": ["Restore pre-deployment snapshot", "Verify /health and smoke tests"]},
+                        "rollback_plan": {
+                            "steps": [
+                                "Restore pre-deployment snapshot",
+                                "Verify /health and smoke tests",
+                            ]
+                        },
                     },
                     "status": "pending_approval",
                 }
@@ -394,9 +438,9 @@ async def run_persistent_workflow(
             else:
                 off_res["approved_patch"] = None
                 off_res["deployment_status"] = "developer_investigation_required"
-            result = off_res
+            result = dict(off_res)
         else:
-            result = await run_pipeline(
+            pipeline_res = await run_pipeline(
                 incident_id=inc.incident_code,
                 service_name=inc.service_name,
                 language=inc.language,
@@ -405,6 +449,7 @@ async def run_persistent_workflow(
                 source_dir=source_dir,
                 application_version=inc.application_version,
             )
+            result = dict(pipeline_res)
 
         # Persist agent execution logs
         for entry in result.get("workflow_log", []):
@@ -561,7 +606,14 @@ async def run_persistent_workflow(
                 classification=inc.classification,
                 evidence_items=evidence_payload,
                 root_cause=rca,
-                candidates=[{"candidate_code": c.candidate_code, "file_path": c.file_path, "status": c.status} for c in saved_cands],
+                candidates=[
+                    {
+                        "candidate_code": c.candidate_code,
+                        "file_path": c.file_path,
+                        "status": c.status,
+                    }
+                    for c in saved_cands
+                ],
             )
         except Exception:
             pass
@@ -573,12 +625,21 @@ async def run_persistent_workflow(
             actor_username=actor_username,
             actor_role=actor_role,
             incident_id=inc.id,
-            details={"status": inc.status, "candidates": len(saved_cands), "duration_ms": round((time.perf_counter() - t0) * 1000, 2)},
+            details={
+                "status": inc.status,
+                "candidates": len(saved_cands),
+                "duration_ms": round((time.perf_counter() - t0) * 1000, 2),
+            },
         )
         await session.commit()
         event_bus.publish(
             "workflow.updated",
-            {"incident_id": inc.id, "incident_code": inc.incident_code, "status": inc.status, "workflow_id": wf.id},
+            {
+                "incident_id": inc.id,
+                "incident_code": inc.incident_code,
+                "status": inc.status,
+                "workflow_id": wf.id,
+            },
         )
         return {
             "incident_id": inc.id,

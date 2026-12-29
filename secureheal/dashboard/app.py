@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+from typing import Any
 
 import httpx
 import pandas as pd
@@ -175,8 +176,8 @@ st.sidebar.markdown("---")
 # System status
 st.sidebar.subheader("System Status")
 health = api_get("/health", timeout=1.5)
-is_online = bool(health)
-if is_online:
+is_online = isinstance(health, dict)
+if isinstance(health, dict):
     st.sidebar.success(f"Backend: Online (v{health.get('version', '?')})")
 else:
     st.sidebar.warning("Backend: Offline — Local Mode Active")
@@ -187,7 +188,13 @@ st.sidebar.markdown("---")
 # Navigation
 page = st.sidebar.radio(
     "Navigate",
-    ["🏠 Incident Overview", "🔍 Investigation Details", "🔧 Patch Review", "📊 Metrics", "📋 Audit Log"],
+    [
+        "🏠 Incident Overview",
+        "🔍 Investigation Details",
+        "🔧 Patch Review",
+        "📊 Metrics",
+        "📋 Audit Log",
+    ],
 )
 
 # Demo incident selector
@@ -207,20 +214,30 @@ if st.sidebar.button("🚀 Run Demo Pipeline", width="stretch"):
             "type": f"{scenario['classification']}_alert",
             "content": {
                 "raw_line": (
-                    "ERROR: syntax error in SQL query: SELECT * FROM users WHERE name = '' OR '1'='1'"
+                    "ERROR: syntax error in SQL query: "
+                    "SELECT * FROM users WHERE name = '' OR '1'='1'"
                     if scenario["classification"] == "sql_injection"
-                    else f"ALERT: {scenario['classification']} detected on {scenario['service_name']}"
+                    else (
+                        f"ALERT: {scenario['classification']} "
+                        f"detected on {scenario['service_name']}"
+                    )
                 ),
-                "file": "app/main.py" if scenario["language"] == "python" else "controller/UserController.java",
+                "file": "app/main.py"
+                if scenario["language"] == "python"
+                else "controller/UserController.java",
             },
         },
         {
             "source": "source_code",
             "type": "source_file",
             "content": {
-                "file_path": "app/main.py" if scenario["language"] == "python" else "controller/UserController.java",
+                "file_path": "app/main.py"
+                if scenario["language"] == "python"
+                else "controller/UserController.java",
                 "content": (
-                    'async def search_users(query: str):\n    sql = f"SELECT * FROM users WHERE name = \'{query}\'"\n    return db.execute(sql)'
+                    "async def search_users(query: str):\n"
+                    "    sql = f\"SELECT * FROM users WHERE name = '{query}'\"\n"
+                    "    return db.execute(sql)"
                     if scenario["classification"] == "sql_injection"
                     else f"// Vulnerable handler for {scenario['classification']}"
                 ),
@@ -230,12 +247,15 @@ if st.sidebar.button("🚀 Run Demo Pipeline", width="stretch"):
     ]
 
     if is_online:
-        result = api_post(f"/api/incidents/{scenario['incident_id']}/run", {
-            "service_name": scenario["service_name"],
-            "language": scenario["language"],
-            "classification": scenario["classification"],
-            "evidence": demo_evidence,
-        })
+        result = api_post(
+            f"/api/incidents/{scenario['incident_id']}/run",
+            {
+                "service_name": scenario["service_name"],
+                "language": scenario["language"],
+                "classification": scenario["classification"],
+                "evidence": demo_evidence,
+            },
+        )
         if result:
             st.session_state.selected_incident_id = scenario["incident_id"]
             st.sidebar.success(f"Demo pipeline completed for {scenario['incident_id']}!")
@@ -271,17 +291,22 @@ if page == "🏠 Incident Overview":
         col1, col2, col3 = st.columns(3)
         statuses = sorted({i.get("status", "") for i in incidents if i.get("status")})
         languages = sorted({i.get("language", "") for i in incidents if i.get("language")})
-        classifications = sorted({i.get("classification", "") for i in incidents if i.get("classification")})
+        classifications = sorted(
+            {i.get("classification", "") for i in incidents if i.get("classification")}
+        )
 
         with col1:
             filter_status = st.multiselect("Filter by Status", statuses, default=statuses)
         with col2:
             filter_lang = st.multiselect("Filter by Language", languages, default=languages)
         with col3:
-            filter_class = st.multiselect("Filter by Classification", classifications, default=classifications)
+            filter_class = st.multiselect(
+                "Filter by Classification", classifications, default=classifications
+            )
 
         filtered = [
-            i for i in incidents
+            i
+            for i in incidents
             if i.get("status") in filter_status
             and i.get("language") in filter_lang
             and i.get("classification") in filter_class
@@ -300,12 +325,14 @@ if page == "🏠 Incident Overview":
                     "error": "⛔",
                 }.get(inc.get("status", ""), "⚪")
                 with st.container(border=True):
-                    cols = st.columns([1, 3, 2, 2, 2])
-                    cols[0].write(status_emoji)
-                    cols[1].write(f"**{inc.get('incident_id', 'N/A')}** — {inc.get('service_name', 'N/A')}")
-                    cols[2].write(f"`{inc.get('classification', 'N/A')}`")
-                    cols[3].write(inc.get("language", "N/A").upper())
-                    cols[4].write(inc.get("status", "N/A"))
+                    row_cols = st.columns([1, 3, 2, 2, 2])
+                    row_cols[0].write(status_emoji)
+                    row_cols[1].write(
+                        f"**{inc.get('incident_id', 'N/A')}** — {inc.get('service_name', 'N/A')}"
+                    )
+                    row_cols[2].write(f"`{inc.get('classification', 'N/A')}`")
+                    row_cols[3].write(inc.get("language", "N/A").upper())
+                    row_cols[4].write(inc.get("status", "N/A"))
 
 
 # ============================================================
@@ -327,7 +354,9 @@ elif page == "🔍 Investigation Details":
             evidence = result.get("evidence", [])
             if evidence:
                 for i, ev in enumerate(evidence):
-                    with st.expander(f"Evidence #{i+1}: {ev.get('source', 'N/A')} — {ev.get('type', 'N/A')}"):
+                    with st.expander(
+                        f"Evidence #{i + 1}: {ev.get('source', 'N/A')} — {ev.get('type', 'N/A')}"
+                    ):
                         st.json(ev.get("content", {}))
             else:
                 st.info("No evidence collected.")
@@ -336,11 +365,15 @@ elif page == "🔍 Investigation Details":
             st.subheader("🚨 Threat Detection Results")
             threat = result.get("threat_report")
             if threat:
-                cols = st.columns(4)
-                cols[0].metric("Threat Type", threat.get("threat_type", "N/A"), border=True)
-                cols[1].metric("CWE", threat.get("cwe_id", "N/A"), border=True)
-                cols[2].metric("Severity", str(threat.get("severity", "N/A")).upper(), border=True)
-                cols[3].metric("Endpoints", len(threat.get("affected_endpoints", [])), border=True)
+                t_cols = list(st.columns(4))
+                t_cols[0].metric("Threat Type", threat.get("threat_type", "N/A"), border=True)
+                t_cols[1].metric("CWE", threat.get("cwe_id", "N/A"), border=True)
+                t_cols[2].metric(
+                    "Severity", str(threat.get("severity", "N/A")).upper(), border=True
+                )
+                t_cols[3].metric(
+                    "Endpoints", len(threat.get("affected_endpoints", [])), border=True
+                )
                 with st.expander("Full Threat Report"):
                     st.json(threat)
             else:
@@ -351,7 +384,9 @@ elif page == "🔍 Investigation Details":
             rca = result.get("root_cause")
             if rca:
                 st.markdown(f"**Hypothesis:** {rca.get('hypothesis', 'N/A')}")
-                st.progress(rca.get("confidence", 0), text=f"Confidence: {rca.get('confidence', 0):.0%}")
+                st.progress(
+                    rca.get("confidence", 0), text=f"Confidence: {rca.get('confidence', 0):.0%}"
+                )
                 if rca.get("causal_chain"):
                     st.markdown("**Causal Chain:**")
                     for step in rca["causal_chain"]:
@@ -374,7 +409,9 @@ elif page == "🔍 Investigation Details":
                 with st.expander("Dependency Analysis"):
                     st.json(ctx.get("dependency_analysis", []))
         else:
-            st.warning("Incident not found or pipeline not yet run. Try running the demo pipeline first.")
+            st.warning(
+                "Incident not found or pipeline not yet run. Try running the demo pipeline first."
+            )
 
 
 # ============================================================
@@ -397,14 +434,24 @@ elif page == "🔧 Patch Review":
             st.info("No candidate patches available.")
         else:
             for i, patch in enumerate(patches):
-                st.subheader(f"Candidate Patch #{i+1}")
+                st.subheader(f"Candidate Patch #{i + 1}")
 
                 # Verification badges
                 ver = verification[i] if i < len(verification) else {}
                 badge_cols = st.columns(3)
-                badge_cols[0].metric("Functional", "✅ PASS" if ver.get("functional_pass") else "❌ FAIL", border=True)
-                badge_cols[1].metric("Security", "✅ PASS" if ver.get("security_pass") else "❌ FAIL", border=True)
-                badge_cols[2].metric("Regression", "✅ PASS" if ver.get("regression_pass") else "❌ FAIL", border=True)
+                badge_cols[0].metric(
+                    "Functional",
+                    "✅ PASS" if ver.get("functional_pass") else "❌ FAIL",
+                    border=True,
+                )
+                badge_cols[1].metric(
+                    "Security", "✅ PASS" if ver.get("security_pass") else "❌ FAIL", border=True
+                )
+                badge_cols[2].metric(
+                    "Regression",
+                    "✅ PASS" if ver.get("regression_pass") else "❌ FAIL",
+                    border=True,
+                )
 
                 # Diff view
                 col_left, col_right = st.columns(2)
@@ -428,9 +475,12 @@ elif page == "🔧 Patch Review":
                 gov = approved.get("governance", {})
 
                 risk = gov.get("risk_summary", {})
-                risk_color = {"low": "🟢", "medium": "🟡", "high": "🔴"}.get(risk.get("risk_level", ""), "⚪")
+                risk_color = {"low": "🟢", "medium": "🟡", "high": "🔴"}.get(
+                    risk.get("risk_level", ""), "⚪"
+                )
                 st.markdown(f"**Risk Level:** {risk_color} {risk.get('risk_level', 'N/A').upper()}")
-                st.markdown(f"**Current Patch Status:** `{approved.get('status', data.get('status', 'pending_approval'))}`")
+                patch_status = approved.get("status", data.get("status", "pending_approval"))
+                st.markdown(f"**Current Patch Status:** `{patch_status}`")
 
                 if gov.get("deployment_recommendation"):
                     with st.expander("Deployment Strategy"):
@@ -448,11 +498,14 @@ elif page == "🔧 Patch Review":
             with col_approve:
                 if st.button("✅ APPROVE PATCH", type="primary", width="stretch"):
                     if is_online:
-                        resp = api_post(f"/api/patches/{incident_id}/approve", {
-                            "reviewer": "dashboard_user",
-                            "decision": "approved",
-                            "reason": "Verified via dashboard review",
-                        })
+                        resp = api_post(
+                            f"/api/patches/{incident_id}/approve",
+                            {
+                                "reviewer": "dashboard_user",
+                                "decision": "approved",
+                                "reason": "Verified via dashboard review",
+                            },
+                        )
                         if resp:
                             st.success("Patch APPROVED! Staged deployment initiated.")
                     else:
@@ -471,11 +524,14 @@ elif page == "🔧 Patch Review":
                 reject_reason = st.text_input("Rejection reason", key="reject_reason")
                 if st.button("❌ REJECT PATCH", type="secondary", width="stretch"):
                     if is_online:
-                        resp = api_post(f"/api/patches/{incident_id}/reject", {
-                            "reviewer": "dashboard_user",
-                            "decision": "rejected",
-                            "reason": reject_reason or "Rejected via dashboard",
-                        })
+                        resp = api_post(
+                            f"/api/patches/{incident_id}/reject",
+                            {
+                                "reviewer": "dashboard_user",
+                                "decision": "rejected",
+                                "reason": reject_reason or "Rejected via dashboard",
+                            },
+                        )
                         if resp:
                             st.warning("Patch REJECTED. Returning to investigation.")
                     else:
@@ -499,64 +555,83 @@ elif page == "🔧 Patch Review":
 elif page == "📊 Metrics":
     st.title("📊 Evaluation Metrics")
 
-    metrics = api_get("/api/metrics") if is_online else compute_offline_metrics(st.session_state.offline_incidents)
+    raw_metrics = (
+        api_get("/api/metrics")
+        if is_online
+        else compute_offline_metrics(st.session_state.offline_incidents)
+    )
+    metrics: dict[str, Any] = raw_metrics if isinstance(raw_metrics, dict) else {}
 
     if metrics:
-        cols = st.columns(4)
-        cols[0].metric("Total Incidents", metrics.get("total_incidents", 0), border=True)
-        cols[1].metric("Completed", metrics.get("completed_investigations", 0), border=True)
-        cols[2].metric("Approved Patches", metrics.get("approved_patches", 0), border=True)
-        cols[3].metric("Repair Success Rate", f"{metrics.get('repair_success_rate', 0):.0%}", border=True)
+        m_cols = list(st.columns(4))
+        m_cols[0].metric("Total Incidents", metrics.get("total_incidents", 0), border=True)
+        m_cols[1].metric("Completed", metrics.get("completed_investigations", 0), border=True)
+        m_cols[2].metric("Approved Patches", metrics.get("approved_patches", 0), border=True)
+        m_cols[3].metric(
+            "Repair Success Rate", f"{metrics.get('repair_success_rate', 0):.0%}", border=True
+        )
 
     st.subheader("Observed Operational Rates")
     total_inc = max(1, metrics.get("total_incidents", 0)) if metrics else 1
-    comp_rate = round((metrics.get("completed_investigations", 0) / total_inc) * 100, 1) if metrics else 0.0
+    comp_rate = (
+        round((metrics.get("completed_investigations", 0) / total_inc) * 100, 1) if metrics else 0.0
+    )
     app_rate = round(metrics.get("approval_rate", 0.0) * 100, 1) if metrics else 0.0
     col1, col2 = st.columns(2)
 
     with col1:
-        fig = go.Figure(go.Indicator(
-            mode="gauge+number",
-            value=comp_rate,
-            title={"text": "Investigation Completion (%)", "font": {"color": "#0F172A"}},
-            number={"font": {"color": "#0F172A"}},
-            gauge={
-                "axis": {"range": [0, 100], "tickcolor": "#475569"},
-                "bar": {"color": "#2563EB"},
-                "bgcolor": "#F8FAFC",
-                "steps": [
-                    {"range": [0, 60], "color": "#FEE2E2"},
-                    {"range": [60, 80], "color": "#FEF3C7"},
-                    {"range": [80, 100], "color": "#DCFCE7"},
-                ],
-            },
-        ))
+        fig = go.Figure(
+            go.Indicator(
+                mode="gauge+number",
+                value=comp_rate,
+                title={"text": "Investigation Completion (%)", "font": {"color": "#0F172A"}},
+                number={"font": {"color": "#0F172A"}},
+                gauge={
+                    "axis": {"range": [0, 100], "tickcolor": "#475569"},
+                    "bar": {"color": "#2563EB"},
+                    "bgcolor": "#F8FAFC",
+                    "steps": [
+                        {"range": [0, 60], "color": "#FEE2E2"},
+                        {"range": [60, 80], "color": "#FEF3C7"},
+                        {"range": [80, 100], "color": "#DCFCE7"},
+                    ],
+                },
+            )
+        )
         fig.update_layout(height=300, paper_bgcolor="#FFFFFF", font_color="#0F172A")
-        st.plotly_chart(fig, width="stretch", alt="Investigation completion gauge from live incident store")
+        st.plotly_chart(
+            fig, width="stretch", alt="Investigation completion gauge from live incident store"
+        )
 
     with col2:
-        fig = go.Figure(go.Indicator(
-            mode="gauge+number",
-            value=app_rate,
-            title={"text": "Human Approval Rate (%)", "font": {"color": "#0F172A"}},
-            number={"font": {"color": "#0F172A"}},
-            gauge={
-                "axis": {"range": [0, 100], "tickcolor": "#475569"},
-                "bar": {"color": "#2563EB"},
-                "bgcolor": "#F8FAFC",
-                "steps": [
-                    {"range": [0, 60], "color": "#FEE2E2"},
-                    {"range": [60, 80], "color": "#FEF3C7"},
-                    {"range": [80, 100], "color": "#DCFCE7"},
-                ],
-            },
-        ))
+        fig = go.Figure(
+            go.Indicator(
+                mode="gauge+number",
+                value=app_rate,
+                title={"text": "Human Approval Rate (%)", "font": {"color": "#0F172A"}},
+                number={"font": {"color": "#0F172A"}},
+                gauge={
+                    "axis": {"range": [0, 100], "tickcolor": "#475569"},
+                    "bar": {"color": "#2563EB"},
+                    "bgcolor": "#F8FAFC",
+                    "steps": [
+                        {"range": [0, 60], "color": "#FEE2E2"},
+                        {"range": [60, 80], "color": "#FEF3C7"},
+                        {"range": [80, 100], "color": "#DCFCE7"},
+                    ],
+                },
+            )
+        )
         fig.update_layout(height=300, paper_bgcolor="#FFFFFF", font_color="#0F172A")
-        st.plotly_chart(fig, width="stretch", alt="Human approval rate gauge from live incident store")
+        st.plotly_chart(
+            fig, width="stretch", alt="Human approval rate gauge from live incident store"
+        )
 
     st.subheader("Incident Status Breakdown (Observed)")
     if incidents:
-        status_counts = pd.Series([i.get("status", "unknown") for i in incidents]).value_counts().reset_index()
+        status_counts = (
+            pd.Series([i.get("status", "unknown") for i in incidents]).value_counts().reset_index()
+        )
         status_counts.columns = ["Status", "Count"]
         fig = px.bar(
             status_counts,
@@ -565,7 +640,9 @@ elif page == "📊 Metrics":
             title="Current Incidents by Status",
             template="plotly_white",
         )
-        fig.update_layout(paper_bgcolor="#FFFFFF", plot_bgcolor="#F8FAFC", font_color="#0F172A", height=360)
+        fig.update_layout(
+            paper_bgcolor="#FFFFFF", plot_bgcolor="#F8FAFC", font_color="#0F172A", height=360
+        )
         st.plotly_chart(fig, width="stretch", alt="Bar chart of observed incidents by status")
     else:
         st.info("No observed incidents yet. Run a demo pipeline to view real distribution.")

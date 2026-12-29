@@ -41,7 +41,8 @@ class SecureHealState(TypedDict, total=False):
 
     # --- Agent 6 + Governance output ---
     approved_patch: dict | None
-    deployment_status: str  # pending | pending_approval | approved | deployed | rolled_back | rejected | developer_investigation_required | provider_unavailable
+    # pending | pending_approval | approved | deployed | rolled_back | rejected | ...
+    deployment_status: str
     human_decision: dict | None
 
     # --- Orchestrator bookkeeping ---

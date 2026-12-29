@@ -22,60 +22,119 @@ CWE_KNOWLEDGE: list[dict[str, Any]] = [
         "name": "SQL Injection",
         "description": "Improper neutralization of special elements used in an SQL command.",
         "repair_patterns": {
-            "python": "Use parameterized queries: cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))",
-            "java": "Use PreparedStatement: ps = conn.prepareStatement('SELECT * FROM users WHERE id = ?'); ps.setString(1, userId);",
+            "python": (
+                "Use parameterized queries: "
+                "cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))"
+            ),
+            "java": (
+                "Use PreparedStatement: "
+                "ps = conn.prepareStatement('SELECT * FROM users WHERE id = ?'); "
+                "ps.setString(1, userId);"
+            ),
         },
-        "guidance": "Never concatenate user input into SQL strings. Always use parameterized queries or an ORM.",
+        "guidance": (
+            "Never concatenate user input into SQL strings. "
+            "Always use parameterized queries or an ORM."
+        ),
     },
     {
         "cwe_id": "CWE-79",
         "name": "Cross-Site Scripting (XSS)",
         "description": "Improper neutralization of input during web page generation.",
         "repair_patterns": {
-            "python": "Use html.escape() or framework auto-escaping: from html import escape; safe = escape(user_input)",
-            "java": "Use OWASP Java Encoder: Encode.forHtml(userInput) or use Thymeleaf's auto-escaping",
+            "python": (
+                "Use html.escape() or framework auto-escaping: "
+                "from html import escape; safe = escape(user_input)"
+            ),
+            "java": (
+                "Use OWASP Java Encoder: Encode.forHtml(userInput) or use Thymeleaf's auto-escaping"
+            ),
         },
-        "guidance": "Encode all user-supplied data before rendering in HTML. Use Content-Security-Policy headers.",
+        "guidance": (
+            "Encode all user-supplied data before rendering in HTML. "
+            "Use Content-Security-Policy headers."
+        ),
     },
     {
         "cwe_id": "CWE-862",
         "name": "Missing Authorization",
-        "description": "The product does not perform an authorization check when an actor attempts to access a resource.",
+        "description": (
+            "The product does not perform an authorization check when "
+            "an actor attempts to access a resource."
+        ),
         "repair_patterns": {
-            "python": "Add dependency injection for auth: async def endpoint(current_user: User = Depends(get_current_user))",
-            "java": "Add @PreAuthorize or check SecurityContextHolder: Authentication auth = SecurityContextHolder.getContext().getAuthentication();",
+            "python": (
+                "Add dependency injection for auth: "
+                "async def endpoint(current_user: User = Depends(get_current_user))"
+            ),
+            "java": (
+                "Add @PreAuthorize or check SecurityContextHolder: "
+                "Authentication auth = SecurityContextHolder.getContext().getAuthentication();"
+            ),
         },
-        "guidance": "Every endpoint accessing protected resources must verify the caller's authorization.",
+        "guidance": (
+            "Every endpoint accessing protected resources must verify the caller's authorization."
+        ),
     },
     {
         "cwe_id": "CWE-918",
         "name": "Server-Side Request Forgery (SSRF)",
         "description": "The server can be induced to make requests to unintended destinations.",
         "repair_patterns": {
-            "python": "Validate URLs against allowlist: from urllib.parse import urlparse; parsed = urlparse(url); if parsed.hostname not in ALLOWED_HOSTS: raise ValueError",
-            "java": "Validate URL and block private IPs: URL url = new URL(input); InetAddress addr = InetAddress.getByName(url.getHost()); if (addr.isSiteLocalAddress()) throw new SecurityException();",
+            "python": (
+                "Validate URLs against allowlist: "
+                "from urllib.parse import urlparse; parsed = urlparse(url); "
+                "if parsed.hostname not in ALLOWED_HOSTS: raise ValueError"
+            ),
+            "java": (
+                "Validate URL and block private IPs: URL url = new URL(input); "
+                "InetAddress addr = InetAddress.getByName(url.getHost()); "
+                "if (addr.isSiteLocalAddress()) throw new SecurityException();"
+            ),
         },
-        "guidance": "Whitelist allowed destinations. Block requests to private IP ranges and localhost.",
+        "guidance": (
+            "Whitelist allowed destinations. Block requests to private IP ranges and localhost."
+        ),
     },
     {
         "cwe_id": "CWE-22",
         "name": "Path Traversal",
         "description": "Improper limitation of a pathname to a restricted directory.",
         "repair_patterns": {
-            "python": "Canonicalize and validate: safe = Path(base_dir).joinpath(filename).resolve(); if not str(safe).startswith(str(Path(base_dir).resolve())): raise ValueError",
-            "java": "Use Path.normalize: Path resolved = basePath.resolve(userInput).normalize(); if (!resolved.startsWith(basePath)) throw new SecurityException();",
+            "python": (
+                "Canonicalize and validate: "
+                "safe = Path(base_dir).joinpath(filename).resolve(); "
+                "if not str(safe).startswith(str(Path(base_dir).resolve())): raise ValueError"
+            ),
+            "java": (
+                "Use Path.normalize: "
+                "Path resolved = basePath.resolve(userInput).normalize(); "
+                "if (!resolved.startsWith(basePath)) throw new SecurityException();"
+            ),
         },
-        "guidance": "Always resolve and canonicalize paths. Verify the result stays within the allowed directory.",
+        "guidance": (
+            "Always resolve and canonicalize paths. "
+            "Verify the result stays within the allowed directory."
+        ),
     },
     {
         "cwe_id": "CWE-78",
         "name": "OS Command Injection",
         "description": "Improper neutralization of special elements used in an OS command.",
         "repair_patterns": {
-            "python": "Use subprocess with list args: subprocess.run(['ls', '-l', safe_path], shell=False, check=True)",
-            "java": "Use ProcessBuilder with list args: new ProcessBuilder(\"ls\", \"-l\", safePath).start();",
+            "python": (
+                "Use subprocess with list args: "
+                "subprocess.run(['ls', '-l', safe_path], shell=False, check=True)"
+            ),
+            "java": (
+                "Use ProcessBuilder with list args: "
+                'new ProcessBuilder("ls", "-l", safePath).start();'
+            ),
         },
-        "guidance": "Never pass user input to shell commands. Use safe APIs with argument lists instead of shell=True.",
+        "guidance": (
+            "Never pass user input to shell commands. "
+            "Use safe APIs with argument lists instead of shell=True."
+        ),
     },
     {
         "cwe_id": "CWE-502",
@@ -83,19 +142,33 @@ CWE_KNOWLEDGE: list[dict[str, Any]] = [
         "description": "Deserializing untrusted data can result in arbitrary code execution.",
         "repair_patterns": {
             "python": "Replace pickle with JSON: import json; data = json.loads(user_input)",
-            "java": "Use JSON instead of ObjectInputStream: ObjectMapper mapper = new ObjectMapper();",
+            "java": (
+                "Use JSON instead of ObjectInputStream: ObjectMapper mapper = new ObjectMapper();"
+            ),
         },
-        "guidance": "Never deserialize untrusted data with pickle, shelve, or Java ObjectInputStream. Use JSON or validated schemas.",
+        "guidance": (
+            "Never deserialize untrusted data with pickle, shelve, "
+            "or Java ObjectInputStream. Use JSON or validated schemas."
+        ),
     },
     {
         "cwe_id": "CWE-798",
         "name": "Hardcoded Credentials",
-        "description": "The product contains hard-coded credentials such as passwords or cryptographic keys.",
+        "description": (
+            "The product contains hard-coded credentials such as passwords or cryptographic keys."
+        ),
         "repair_patterns": {
-            "python": "Use environment variables: import os; db_password = os.environ['DB_PASSWORD']",
-            "java": "Use environment variables: String dbPassword = System.getenv(\"DB_PASSWORD\");",
+            "python": (
+                "Use environment variables: import os; db_password = os.environ['DB_PASSWORD']"
+            ),
+            "java": (
+                'Use environment variables: String dbPassword = System.getenv("DB_PASSWORD");'
+            ),
         },
-        "guidance": "Store credentials in environment variables or secret managers. Never commit secrets to source code.",
+        "guidance": (
+            "Store credentials in environment variables or secret managers. "
+            "Never commit secrets to source code."
+        ),
     },
 ]
 
@@ -155,9 +228,9 @@ class KnowledgeBase:
     """RAG memory store backed by ChromaDB with deterministic local fallback."""
 
     def __init__(self) -> None:
-        self._collection = None
-        self._rejected_collection = None
-        self._client = None
+        self._collection: Any = None
+        self._rejected_collection: Any = None
+        self._client: Any = None
         self._local_docs: dict[str, dict[str, Any]] = {}
         self._local_rejected: dict[str, dict[str, Any]] = {}
         self._seed_local_defaults()
@@ -240,7 +313,8 @@ class KnowledgeBase:
                 doc_id = doc_id or f"mem_{content_hash}"
 
                 if doc_id in self._local_docs or any(
-                    d["metadata"].get("content_hash") == content_hash for d in self._local_docs.values()
+                    d["metadata"].get("content_hash") == content_hash
+                    for d in self._local_docs.values()
                 ):
                     skipped += 1
                     continue
@@ -249,20 +323,26 @@ class KnowledgeBase:
                 self._local_docs[doc_id] = {"id": doc_id, "document": chunk, "metadata": meta_chunk}
                 if self._collection:
                     try:
-                        self._collection.upsert(documents=[chunk], metadatas=[meta_chunk], ids=[doc_id])
+                        self._collection.upsert(
+                            documents=[chunk], metadatas=[meta_chunk], ids=[doc_id]
+                        )
                     except Exception as exc:
                         logger.warning("Chroma upsert failed: %s", exc)
                 added += 1
         return {"added": added, "skipped_duplicates": skipped}
 
-    def store_rejected_solution(self, doc_id: str, content: str, metadata: dict[str, Any] | None = None) -> None:
+    def store_rejected_solution(
+        self, doc_id: str, content: str, metadata: dict[str, Any] | None = None
+    ) -> None:
         """Store rejected repairs separately so future generation avoids repeating mistakes."""
         cleaned = redact_text(content)
         meta = redact_data({**(metadata or {}), "rejected": True, "reference_only": True})
         self._local_rejected[doc_id] = {"id": doc_id, "document": cleaned, "metadata": meta}
         if self._rejected_collection:
             try:
-                self._rejected_collection.upsert(documents=[cleaned], metadatas=[meta], ids=[doc_id])
+                self._rejected_collection.upsert(
+                    documents=[cleaned], metadatas=[meta], ids=[doc_id]
+                )
             except Exception as exc:
                 logger.warning("Chroma rejected upsert failed: %s", exc)
 
@@ -278,7 +358,11 @@ class KnowledgeBase:
         return removed
 
     def query_repair_patterns(
-        self, vulnerability_type: str, language: str, k: int = 5, metadata_filter: dict[str, Any] | None = None
+        self,
+        vulnerability_type: str,
+        language: str,
+        k: int = 5,
+        metadata_filter: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         """Retrieve relevant verified repair patterns with source attribution."""
         query_text = f"{vulnerability_type} repair pattern {language}"
@@ -294,7 +378,11 @@ class KnowledgeBase:
                 docs = results.get("documents", [[]])[0]
                 metas = results.get("metadatas", [[]])[0]
                 ids = results.get("ids", [[]])[0]
-                dists = results.get("distances", [[]])[0] if results.get("distances") else [0.0] * len(docs)
+                dists = (
+                    results.get("distances", [[]])[0]
+                    if results.get("distances")
+                    else [0.0] * len(docs)
+                )
                 return [
                     {
                         "id": doc_id,
@@ -314,15 +402,20 @@ class KnowledgeBase:
                 if any(entry["metadata"].get(fk) != fv for fk, fv in metadata_filter.items()):
                     continue
             sim = _token_similarity(query_text, entry["document"])
-            if vulnerability_type.lower() in entry["document"].lower() or vulnerability_type.upper() in entry["id"]:
+            if (
+                vulnerability_type.lower() in entry["document"].lower()
+                or vulnerability_type.upper() in entry["id"]
+            ):
                 sim = max(sim, 0.75)
-            scored.append({
-                "id": entry["id"],
-                "document": entry["document"],
-                "metadata": {**entry["metadata"], "reference_only": True},
-                "score": round(sim, 4),
-                "source": entry["metadata"].get("cwe_id", entry["id"]),
-            })
+            scored.append(
+                {
+                    "id": entry["id"],
+                    "document": entry["document"],
+                    "metadata": {**entry["metadata"], "reference_only": True},
+                    "score": round(sim, 4),
+                    "source": entry["metadata"].get("cwe_id", entry["id"]),
+                }
+            )
         scored.sort(key=lambda r: r["score"], reverse=True)
         return scored[:k]
 
@@ -350,7 +443,10 @@ class KnowledgeBase:
         for q in queries:
             res = self.query_repair_patterns(q["query"], q.get("language", "python"), k=3)
             expected = q.get("expected_cwe", "")
-            if any(expected in str(r.get("source", "")) or expected in r.get("document", "") for r in res):
+            if any(
+                expected in str(r.get("source", "")) or expected in r.get("document", "")
+                for r in res
+            ):
                 hits += 1
         total = len(queries)
         return {

@@ -31,7 +31,6 @@ from secureheal.db.models import (
     Approval,
     ApprovalRequest,
     Deployment,
-    Incident,
     RecoveryHistory,
     RepairCandidate,
     RollbackPoint,
@@ -91,7 +90,9 @@ class DeploymentController:
             )
         ).scalar_one_or_none()
         if not app_req or app_req.status != "approved":
-            raise PermissionError("Deployment blocked: candidate does not have active human approval")
+            raise PermissionError(
+                "Deployment blocked: candidate does not have active human approval"
+            )
 
         approval = (
             await session.execute(
@@ -105,7 +106,10 @@ class DeploymentController:
 
         # 2. Verify candidate hash integrity
         current_hash = compute_code_hash(cand.patched_code)
-        if current_hash != app_req.candidate_hash or current_hash != approval.candidate_hash_at_decision:
+        if (
+            current_hash != app_req.candidate_hash
+            or current_hash != approval.candidate_hash_at_decision
+        ):
             app_req.status = "invalidated"
             await session.commit()
             raise PermissionError("Deployment blocked: candidate modified after human approval")
@@ -113,13 +117,18 @@ class DeploymentController:
         # 3. Verify application & version
         app = await session.get(Application, inc.application_id) if inc.application_id else None
         if not app:
-            app = (await session.execute(select(Application).where(Application.name == inc.service_name))).scalar_one_or_none()
+            app = (
+                await session.execute(
+                    select(Application).where(Application.name == inc.service_name)
+                )
+            ).scalar_one_or_none()
         if not app:
             raise ValueError(f"Authorized local application '{inc.service_name}' not registered")
 
         if app.current_version != approval.application_version_at_decision:
             raise PermissionError(
-                f"Deployment blocked: application version drifted ({app.current_version} != {approval.application_version_at_decision})"
+                "Deployment blocked: application version drifted "
+                f"({app.current_version} != {approval.application_version_at_decision})"
             )
 
         # 4. Verify actual test evidence
@@ -148,8 +157,13 @@ class DeploymentController:
         target_ws = Path(app.source_path).resolve()
         demo_root = Path(settings.DEMO_WORKSPACE_DIR).resolve()
         targets_root = (Path(__file__).resolve().parents[2] / "target_services").resolve()
-        if not (str(target_ws).startswith(str(demo_root)) or str(target_ws).startswith(str(targets_root))):
-            raise PermissionError("Deployment blocked: target workspace is outside authorized local demo directories")
+        if not (
+            str(target_ws).startswith(str(demo_root))
+            or str(target_ws).startswith(str(targets_root))
+        ):
+            raise PermissionError(
+                "Deployment blocked: target workspace is outside authorized local demo directories"
+            )
 
         lock = _get_lock(app.id)
         if lock.locked():
@@ -221,7 +235,9 @@ class DeploymentController:
             health_passed = False
             health_details: dict[str, Any] = {}
             if simulate_health_failure:
-                health_details = {"error": "Post-deployment health check failed (controlled failure scenario)"}
+                health_details = {
+                    "error": "Post-deployment health check failed (controlled failure scenario)"
+                }
             elif app.language.lower() == "python":
                 comp = subprocess.run(
                     [sys.executable, "-m", "compileall", "-q", "."],
@@ -277,9 +293,20 @@ class DeploymentController:
                 await session.commit()
                 event_bus.publish(
                     "deployment.completed",
-                    {"deployment_id": deployment.id, "incident_id": inc.id, "status": "deployed", "version": new_version},
+                    {
+                        "deployment_id": deployment.id,
+                        "incident_id": inc.id,
+                        "status": "deployed",
+                        "version": new_version,
+                    },
                 )
-                return {"status": "deployed", "deployment_id": deployment.id, "version": new_version, "rollback_point_id": rb_point.id, "health": health_details}
+                return {
+                    "status": "deployed",
+                    "deployment_id": deployment.id,
+                    "version": new_version,
+                    "rollback_point_id": rb_point.id,
+                    "health": health_details,
+                }
 
             # 12. Health check failed -> Automatic Rollback!
             rb_exec = rollback_manager.execute_rollback(
@@ -302,14 +329,19 @@ class DeploymentController:
                     deployment_id=deployment.id,
                     rollback_point_id=rb_point.id,
                     action_type="automatic_rollback",
-                    trigger_reason=health_details.get("error", "Post-deployment health check failed"),
+                    trigger_reason=health_details.get(
+                        "error", "Post-deployment health check failed"
+                    ),
                     success=rb_success,
-                    health_check_status=rb_exec.get("verification", {}).get("health_check", "FAILED"),
+                    health_check_status=rb_exec.get("verification", {}).get(
+                        "health_check", "FAILED"
+                    ),
                     smoke_test_status=rb_exec.get("verification", {}).get("smoke_tests", "FAILED"),
                     duration_ms=duration_ms,
                     evidence=rb_exec,
                     verdict=(
-                        f"Deployment failed health check; automatically rolled back to {rb_point.previous_version}."
+                        "Deployment failed health check; automatically rolled back to "
+                        f"{rb_point.previous_version}."
                         if rb_success
                         else "Deployment AND rollback failed — manual intervention required!"
                     ),
@@ -317,7 +349,9 @@ class DeploymentController:
             )
             await repo.create_notification(
                 title="Automatic Rollback Triggered" if rb_success else "CRITICAL: Rollback Failed",
-                message=f"{app.name} deployment failed health checks; rollback status={rb_point.status}",
+                message=(
+                    f"{app.name} deployment failed health checks; rollback status={rb_point.status}"
+                ),
                 severity="warning" if rb_success else "critical",
                 category="rollback",
                 incident_id=inc.id,
@@ -334,7 +368,12 @@ class DeploymentController:
             await session.commit()
             event_bus.publish(
                 "rollback.completed",
-                {"deployment_id": deployment.id, "incident_id": inc.id, "success": rb_success, "status": deployment.status},
+                {
+                    "deployment_id": deployment.id,
+                    "incident_id": inc.id,
+                    "success": rb_success,
+                    "status": deployment.status,
+                },
             )
             return {
                 "status": deployment.status,

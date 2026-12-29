@@ -16,10 +16,11 @@ from secureheal.orchestrator.state import SecureHealState
 try:
     from secureheal.orchestrator.graph import (
         build_graph,
-        should_continue_after_threats,
         should_continue_after_repairs,
+        should_continue_after_threats,
         should_continue_after_verification,
     )
+
     _GRAPH_AVAILABLE = True
 except (ImportError, OSError) as _err:
     _GRAPH_AVAILABLE = False
@@ -61,11 +62,23 @@ class TestSecureHealState:
     def test_state_fields_are_complete(self):
         """Verify all expected keys exist in a fully-populated state."""
         expected_keys = {
-            "incident_id", "service_name", "language", "incident_classification",
-            "evidence", "threat_report", "root_cause", "context_map",
-            "repair_constraints", "candidate_patches", "verification_results",
-            "approved_patch", "deployment_status", "workflow_log",
-            "current_phase", "error", "retry_count",
+            "incident_id",
+            "service_name",
+            "language",
+            "incident_classification",
+            "evidence",
+            "threat_report",
+            "root_cause",
+            "context_map",
+            "repair_constraints",
+            "candidate_patches",
+            "verification_results",
+            "approved_patch",
+            "deployment_status",
+            "workflow_log",
+            "current_phase",
+            "error",
+            "retry_count",
         }
         state: SecureHealState = {k: None for k in expected_keys}
         assert set(state.keys()) == expected_keys

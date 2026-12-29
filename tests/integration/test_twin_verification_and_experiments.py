@@ -1,8 +1,7 @@
-"""Integration tests for Digital Twin, 13-stage verifier, Knowledge Graph, RAG, Risk Engine, and 20-scenario experiments."""
+"""Integration tests for Twin, 13-stage verifier, Knowledge Graph, RAG & experiments."""
 
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from secureheal.config import PROJECT_ROOT
@@ -46,8 +45,15 @@ def test_independent_verification_passes_valid_sqli_fix_and_ranks_correctly():
     valid_patch = {
         "candidate_code": "CAND-VALID",
         "file_path": "app/main.py",
-        "original_code": '        sql = f"SELECT id, username, email, role FROM users WHERE {req.field} LIKE \'%{req.query}%\'"\n        cursor = conn.execute(sql)',
-        "patched_code": '        sql = "SELECT id, username, email, role FROM users WHERE username LIKE ?"\n        cursor = conn.execute(sql, (f"%{req.query}%",))',
+        "original_code": (
+            '        sql = f"SELECT id, username, email, role FROM users '
+            "WHERE {req.field} LIKE '%{req.query}%'\"\n"
+            "        cursor = conn.execute(sql)"
+        ),
+        "patched_code": (
+            '        sql = "SELECT id, username, email, role FROM users WHERE username LIKE ?"\n'
+            '        cursor = conn.execute(sql, (f"%{req.query}%",))'
+        ),
         "diff": "--- a/app/main.py\n+++ b/app/main.py\n-bad\n+good",
     }
     ver = runner.verify_candidate(valid_patch, target, target_cwe="CWE-89")
@@ -63,7 +69,9 @@ def test_independent_verification_passes_valid_sqli_fix_and_ranks_correctly():
 
 def test_knowledge_graph_observed_vs_ai_inferred_separation(tmp_path):
     kg = KnowledgeGraphService(storage_path=tmp_path / "kg.json")
-    stats = kg.build_from_source("python-fastapi-target", str(PROJECT_ROOT / "target_services" / "python_fastapi"))
+    stats = kg.build_from_source(
+        "python-fastapi-target", str(PROJECT_ROOT / "target_services" / "python_fastapi")
+    )
     assert stats["nodes"] > 0
 
     kg.record_incident_trace(
@@ -71,7 +79,11 @@ def test_knowledge_graph_observed_vs_ai_inferred_separation(tmp_path):
         service_name="python-fastapi-target",
         classification="sql_injection",
         evidence_items=[{"source": "log", "type": "sql_error"}],
-        root_cause={"hypothesis": "Unparameterized SQL", "confidence": 0.9, "affected_component": {"file": "app/main.py"}},
+        root_cause={
+            "hypothesis": "Unparameterized SQL",
+            "confidence": 0.9,
+            "affected_component": {"file": "app/main.py"},
+        },
     )
     exported = kg.export_graph()
     assert exported["stats"]["observed_edges"] > 0
@@ -81,14 +93,32 @@ def test_knowledge_graph_observed_vs_ai_inferred_separation(tmp_path):
 
 def test_rag_workflow_5_repeated_incident_retrieval_and_deletion():
     kb = KnowledgeBase()
-    res = kb.add_security_knowledge([
-        {"id": "inc-hist-1", "content": "Verified CWE-89 fix using sqlite3 parameterized '?' placeholder in search_users", "metadata": {"cwe_id": "CWE-89"}}
-    ])
+    res = kb.add_security_knowledge(
+        [
+            {
+                "id": "inc-hist-1",
+                "content": (
+                    "Verified CWE-89 fix using sqlite3 parameterized '?' placeholder "
+                    "in search_users"
+                ),
+                "metadata": {"cwe_id": "CWE-89"},
+            }
+        ]
+    )
     assert res["added"] == 1
     # Duplicate prevention
-    dup = kb.add_security_knowledge([
-        {"id": "inc-hist-1-dup", "content": "Verified CWE-89 fix using sqlite3 parameterized '?' placeholder in search_users", "metadata": {"cwe_id": "CWE-89"}}
-    ])
+    dup = kb.add_security_knowledge(
+        [
+            {
+                "id": "inc-hist-1-dup",
+                "content": (
+                    "Verified CWE-89 fix using sqlite3 parameterized '?' placeholder "
+                    "in search_users"
+                ),
+                "metadata": {"cwe_id": "CWE-89"},
+            }
+        ]
+    )
     assert dup["skipped_duplicates"] == 1
     hits = kb.query_repair_patterns("CWE-89", "python", k=3)
     assert len(hits) >= 1
@@ -107,15 +137,37 @@ def test_risk_engine_and_12_question_xai_report():
     )
     assert risk["risk_level"] in ("LOW", "MEDIUM")
     xai = build_xai_report(
-        incident={"incident_id": "INC-1", "service_name": "demo", "language": "python", "classification": "CWE-89", "severity": "high"},
+        incident={
+            "incident_id": "INC-1",
+            "service_name": "demo",
+            "language": "python",
+            "classification": "CWE-89",
+            "severity": "high",
+        },
         evidence=[{"source": "log", "type": "sql_error", "severity": "high"}],
         threat_report={"threat_type": "SQL Injection", "cwe_id": "CWE-89"},
-        root_cause={"hypothesis": "f-string SQL", "alternative_explanations": ["missing validation"]},
-        candidate={"candidate_code": "CAND-1", "file_path": "app/main.py", "explanation": "parameterized query", "eligible": True, "rank_score": 92.0},
+        root_cause={
+            "hypothesis": "f-string SQL",
+            "alternative_explanations": ["missing validation"],
+        },
+        candidate={
+            "candidate_code": "CAND-1",
+            "file_path": "app/main.py",
+            "explanation": "parameterized query",
+            "eligible": True,
+            "rank_score": 92.0,
+        },
         verification=ver,
         risk_assessment=risk,
     )
-    for key in ("what_happened", "when_it_happened", "affected_application", "likely_root_cause", "tests_executed", "recommended_developer_action"):
+    for key in (
+        "what_happened",
+        "when_it_happened",
+        "affected_application",
+        "likely_root_cause",
+        "tests_executed",
+        "recommended_developer_action",
+    ):
         assert key in xai
 
 
@@ -123,7 +175,9 @@ def test_research_experiments_20_scenarios_and_exports(tmp_path):
     db_file = tmp_path / "exp.db"
     reconfigure_engine(f"sqlite+aiosqlite:///{db_file.as_posix()}")
     with TestClient(app) as client:
-        token = client.post("/api/auth/login", json={"username": "researcher", "password": "Research@SecureHeal1!"}).json()["access_token"]
+        token = client.post(
+            "/api/auth/login", json={"username": "researcher", "password": "Research@SecureHeal1!"}
+        ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
         scenarios = client.get("/api/experiments/scenarios", headers=headers).json()["scenarios"]
@@ -131,13 +185,22 @@ def test_research_experiments_20_scenarios_and_exports(tmp_path):
 
         run = client.post(
             "/api/experiments/run",
-            json={"scenario_ids": ["SCN-11", "SCN-13", "SCN-15", "SCN-17", "SCN-20"], "baselines": ["baseline_a", "proposed"], "repetitions": 1},
+            json={
+                "scenario_ids": ["SCN-11", "SCN-13", "SCN-15", "SCN-17", "SCN-20"],
+                "baselines": ["baseline_a", "proposed"],
+                "repetitions": 1,
+            },
             headers=headers,
         )
         assert run.status_code == 200, run.text
         data = run.json()
-        assert data["baselines"]["baseline_a"]["metrics"]["detection_precision"]["status"] == "NOT MEASURED"
-        assert data["baselines"]["proposed"]["metrics"]["detection_precision"]["status"] == "MEASURED"
+        assert (
+            data["baselines"]["baseline_a"]["metrics"]["detection_precision"]["status"]
+            == "NOT MEASURED"
+        )
+        assert (
+            data["baselines"]["proposed"]["metrics"]["detection_precision"]["status"] == "MEASURED"
+        )
 
         csv_resp = client.get("/api/experiments/export?fmt=csv", headers=headers)
         assert csv_resp.status_code == 200

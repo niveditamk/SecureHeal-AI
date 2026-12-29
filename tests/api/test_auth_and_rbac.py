@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from secureheal.auth.seed import seed_default_users_and_models
-from secureheal.db.session import async_session_factory, init_db, reconfigure_engine
+from secureheal.db.session import reconfigure_engine
 from secureheal.main import app
 
 
@@ -41,7 +40,9 @@ def test_login_profile_and_logout(isolated_client: TestClient):
     assert isolated_client.get("/api/auth/me", headers=headers).status_code == 401
 
 
-def test_self_registration_assigns_readonly_viewer_and_blocks_privileged_actions(isolated_client: TestClient):
+def test_self_registration_assigns_readonly_viewer_and_blocks_privileged_actions(
+    isolated_client: TestClient,
+):
     reg = isolated_client.post(
         "/api/auth/register",
         json={
@@ -58,12 +59,25 @@ def test_self_registration_assigns_readonly_viewer_and_blocks_privileged_actions
     headers = {"Authorization": f"Bearer {token}"}
 
     # Read-only Viewer cannot create incidents or users
-    assert isolated_client.post("/api/incidents", json={"service_name": "x"}, headers=headers).status_code == 403
-    assert isolated_client.post(
-        "/api/users",
-        json={"username": "u2", "email": "u2@x.com", "role": "Developer", "password": "Password123!"},
-        headers=headers,
-    ).status_code == 403
+    assert (
+        isolated_client.post(
+            "/api/incidents", json={"service_name": "x"}, headers=headers
+        ).status_code
+        == 403
+    )
+    assert (
+        isolated_client.post(
+            "/api/users",
+            json={
+                "username": "u2",
+                "email": "u2@x.com",
+                "role": "Developer",
+                "password": "Password123!",
+            },
+            headers=headers,
+        ).status_code
+        == 403
+    )
 
 
 def test_password_recovery_flow(isolated_client: TestClient):

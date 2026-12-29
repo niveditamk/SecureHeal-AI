@@ -2,16 +2,9 @@
 
 from __future__ import annotations
 
-import json
-import tempfile
-from datetime import datetime, timezone
-from pathlib import Path
-
-import pytest
-
-from secureheal.evidence.models import EvidenceItem, EvidenceSource, IncidentReport, TelemetryData
-from secureheal.evidence.collector import EvidenceCollector
 from secureheal.analysis.causal import CausalAnalyzer
+from secureheal.evidence.collector import EvidenceCollector
+from secureheal.evidence.models import EvidenceItem, EvidenceSource, IncidentReport
 from secureheal.repair.constraints import SecurityConstraints
 from secureheal.verification.security import SecurityVerifier
 
@@ -100,12 +93,16 @@ class TestCausalAnalyzer:
     def test_build_evidence_graph(self):
         items = [
             EvidenceItem(
-                source=EvidenceSource.LOG, type="sql_error",
-                content={"file": "app/main.py"}, severity="high",
+                source=EvidenceSource.LOG,
+                type="sql_error",
+                content={"file": "app/main.py"},
+                severity="high",
             ),
             EvidenceItem(
-                source=EvidenceSource.SOURCE_CODE, type="source_file",
-                content={"file_path": "app/main.py"}, severity="medium",
+                source=EvidenceSource.SOURCE_CODE,
+                type="source_file",
+                content={"file_path": "app/main.py"},
+                severity="medium",
             ),
         ]
         analyzer = CausalAnalyzer()

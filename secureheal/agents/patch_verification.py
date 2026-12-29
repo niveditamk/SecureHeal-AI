@@ -42,7 +42,9 @@ class PatchVerificationAgent(BaseAgent):
         source_dir = str(
             state.get("source_dir")
             or (
-                PROJECT_ROOT / "target_services" / ("java_spring_boot" if language == "java" else "python_fastapi")
+                PROJECT_ROOT
+                / "target_services"
+                / ("java_spring_boot" if language == "java" else "python_fastapi")
             )
         )
         target_cwe = str((state.get("threat_report") or {}).get("cwe_id", ""))

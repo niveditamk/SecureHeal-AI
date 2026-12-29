@@ -117,9 +117,19 @@ async def list_incidents(
     session: AsyncSession = Depends(get_session),
 ):
     rows, total = await SecureHealRepository(session).list_incidents(
-        page=page, page_size=page_size, status=status, severity=severity, language=language, search=search
+        page=page,
+        page_size=page_size,
+        status=status,
+        severity=severity,
+        language=language,
+        search=search,
     )
-    return {"incidents": [_inc_dict(r) for r in rows], "total": total, "page": page, "page_size": page_size}
+    return {
+        "incidents": [_inc_dict(r) for r in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 @incidents_router.post("", status_code=201)
@@ -172,23 +182,79 @@ async def get_incident_details(
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
 
-    ev = list((await session.execute(select(Evidence).where(Evidence.incident_id == inc.id))).scalars().all())
-    agents = list((await session.execute(select(AgentExecution).where(AgentExecution.incident_id == inc.id).order_by(AgentExecution.started_at))).scalars().all())
-    rcas = list((await session.execute(select(RootCause).where(RootCause.incident_id == inc.id))).scalars().all())
-    wfs = list((await session.execute(select(WorkflowExecution).where(WorkflowExecution.incident_id == inc.id).order_by(desc(WorkflowExecution.started_at)))).scalars().all())
+    ev = list(
+        (await session.execute(select(Evidence).where(Evidence.incident_id == inc.id)))
+        .scalars()
+        .all()
+    )
+    agents = list(
+        (
+            await session.execute(
+                select(AgentExecution)
+                .where(AgentExecution.incident_id == inc.id)
+                .order_by(AgentExecution.started_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    rcas = list(
+        (await session.execute(select(RootCause).where(RootCause.incident_id == inc.id)))
+        .scalars()
+        .all()
+    )
+    wfs = list(
+        (
+            await session.execute(
+                select(WorkflowExecution)
+                .where(WorkflowExecution.incident_id == inc.id)
+                .order_by(desc(WorkflowExecution.started_at))
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     return {
         **_inc_dict(inc),
         "evidence": [
-            {"id": e.id, "source": e.source, "type": e.evidence_type, "severity": e.severity, "content": e.content, "redacted": e.redacted, "timestamp": e.timestamp.isoformat()}
+            {
+                "id": e.id,
+                "source": e.source,
+                "type": e.evidence_type,
+                "severity": e.severity,
+                "content": e.content,
+                "redacted": e.redacted,
+                "timestamp": e.timestamp.isoformat(),
+            }
             for e in ev
         ],
         "agent_executions": [
-            {"id": a.id, "agent_name": a.agent_name, "role": a.role, "status": a.status, "decision_summary": a.decision_summary, "duration_ms": a.duration_ms, "retry_count": a.retry_count, "evidence_refs": a.evidence_refs, "output_summary": a.output_summary, "started_at": a.started_at.isoformat()}
+            {
+                "id": a.id,
+                "agent_name": a.agent_name,
+                "role": a.role,
+                "status": a.status,
+                "decision_summary": a.decision_summary,
+                "duration_ms": a.duration_ms,
+                "retry_count": a.retry_count,
+                "evidence_refs": a.evidence_refs,
+                "output_summary": a.output_summary,
+                "started_at": a.started_at.isoformat(),
+            }
             for a in agents
         ],
         "root_causes": [
-            {"id": r.id, "hypothesis": r.hypothesis, "causal_chain": r.causal_chain, "affected_component": r.affected_component, "confidence": r.confidence, "uncertainty_notes": r.uncertainty_notes, "evidence_ids": r.evidence_ids, "alternative_explanations": r.alternative_explanations}
+            {
+                "id": r.id,
+                "hypothesis": r.hypothesis,
+                "causal_chain": r.causal_chain,
+                "affected_component": r.affected_component,
+                "confidence": r.confidence,
+                "uncertainty_notes": r.uncertainty_notes,
+                "evidence_ids": r.evidence_ids,
+                "alternative_explanations": r.alternative_explanations,
+            }
             for r in rcas
         ],
         "workflow": {
@@ -197,7 +263,9 @@ async def get_incident_details(
             "current_node": wfs[0].current_node,
             "retry_count": wfs[0].retry_count,
             "workflow_log": wfs[0].workflow_log,
-        } if wfs else None,
+        }
+        if wfs
+        else None,
         "pipeline_result": wfs[0].checkpoint_state if wfs else {},
     }
 
@@ -244,8 +312,25 @@ async def get_evidence(
     inc = await SecureHealRepository(session).get_incident_by_id_or_code(incident_key)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
-    rows = list((await session.execute(select(Evidence).where(Evidence.incident_id == inc.id))).scalars().all())
-    return {"items": [{"id": e.id, "source": e.source, "type": e.evidence_type, "severity": e.severity, "content": e.content, "redacted": e.redacted, "timestamp": e.timestamp.isoformat()} for e in rows]}
+    rows = list(
+        (await session.execute(select(Evidence).where(Evidence.incident_id == inc.id)))
+        .scalars()
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "id": e.id,
+                "source": e.source,
+                "type": e.evidence_type,
+                "severity": e.severity,
+                "content": e.content,
+                "redacted": e.redacted,
+                "timestamp": e.timestamp.isoformat(),
+            }
+            for e in rows
+        ]
+    }
 
 
 @evidence_router.post("", status_code=201)
@@ -258,7 +343,17 @@ async def add_evidence(
     inc = await repo.get_incident_by_id_or_code(req.incident_id)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
-    created = await repo.add_evidence_items(inc.id, [{"source": req.source, "type": req.evidence_type, "severity": req.severity, "content": req.content}])
+    created = await repo.add_evidence_items(
+        inc.id,
+        [
+            {
+                "source": req.source,
+                "type": req.evidence_type,
+                "severity": req.severity,
+                "content": req.content,
+            }
+        ],
+    )
     await session.commit()
     return {"evidence_id": created[0].id, "redacted": True}
 
@@ -301,7 +396,15 @@ async def list_workflows(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    rows = list((await session.execute(select(WorkflowExecution).order_by(desc(WorkflowExecution.started_at)).limit(100))).scalars().all())
+    rows = list(
+        (
+            await session.execute(
+                select(WorkflowExecution).order_by(desc(WorkflowExecution.started_at)).limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return {
         "workflows": [
             {
@@ -414,7 +517,15 @@ async def list_knowledge(
         rejected = knowledge_base.query_rejected_solutions(query, k=5)
         return {"results": hits, "rejected_references": rejected}
 
-    rows = list((await session.execute(select(KnowledgeMemory).order_by(desc(KnowledgeMemory.created_at)).limit(100))).scalars().all())
+    rows = list(
+        (
+            await session.execute(
+                select(KnowledgeMemory).order_by(desc(KnowledgeMemory.created_at)).limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return {
         "results": knowledge_base.query_repair_patterns("CWE", language, k=10),
         "db_entries": [
@@ -455,9 +566,25 @@ async def ingest_knowledge(
     )
     session.add(row)
     if req.is_rejected_solution:
-        knowledge_base.store_rejected_solution(mem_key, safe_content, {"cwe_id": req.cwe_id, "language": req.language, "title": req.title})
+        knowledge_base.store_rejected_solution(
+            mem_key,
+            safe_content,
+            {"cwe_id": req.cwe_id, "language": req.language, "title": req.title},
+        )
     else:
-        knowledge_base.add_security_knowledge([{"id": mem_key, "content": safe_content, "metadata": {"cwe_id": req.cwe_id, "language": req.language, "title": req.title}}])
+        knowledge_base.add_security_knowledge(
+            [
+                {
+                    "id": mem_key,
+                    "content": safe_content,
+                    "metadata": {
+                        "cwe_id": req.cwe_id,
+                        "language": req.language,
+                        "title": req.title,
+                    },
+                }
+            ]
+        )
     await session.commit()
     return {"id": row.id, "memory_key": mem_key}
 

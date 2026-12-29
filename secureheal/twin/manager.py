@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 import psutil
 
-from secureheal.config import PROJECT_ROOT, settings
+from secureheal.config import settings
 from secureheal.core.events import event_bus
 
 logger = logging.getLogger("secureheal.twin")
@@ -134,7 +134,7 @@ class DigitalTwinManager:
 
         ws = Path(twin["workspace_path"]).resolve()
         rel = Path(file_path.replace("\\", "/"))
-        # Strip leading service prefix if present (e.g. target_services/python_fastapi/app/main.py -> app/main.py)
+        # Strip leading service prefix (target_services/python_fastapi/app/main.py -> app/main.py)
         parts = rel.parts
         if len(parts) >= 3 and parts[0] == "target_services":
             rel = Path(*parts[2:])
@@ -161,7 +161,7 @@ class DigitalTwinManager:
     def probe_python_service(
         self, workspace_path: str, timeout_seconds: int = 15
     ) -> dict[str, Any]:
-        """Start an isolated FastAPI replica on an ephemeral port, probe /health, and measure CPU/RAM/latency."""
+        """Start an isolated FastAPI replica on an ephemeral port and measure metrics."""
         ws = Path(workspace_path).resolve()
         port = _find_free_port()
         db_file = ws / "replica_synthetic.db"

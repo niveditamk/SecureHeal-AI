@@ -58,7 +58,9 @@ class IndependentVerificationRunner:
         format_ok = bool(file_path and patched_code and patched_code != original_code)
         stages["1_format_validation"] = {
             "passed": format_ok,
-            "details": "Valid candidate fields and non-empty modification" if format_ok else "Missing file_path or unchanged patched_code",
+            "details": "Valid candidate fields and non-empty modification"
+            if format_ok
+            else "Missing file_path or unchanged patched_code",
         }
         if not format_ok:
             errors.append("Invalid candidate format")
@@ -74,12 +76,14 @@ class IndependentVerificationRunner:
         stages["2_authorized_file_boundary"] = {
             "passed": boundary_ok,
             "file_path": norm_path,
-            "details": "Path within authorized workspace" if boundary_ok else "Path outside authorized boundary",
+            "details": "Path within authorized workspace"
+            if boundary_ok
+            else "Path outside authorized boundary",
         }
         if not boundary_ok:
             errors.append("Unauthorized file path boundary")
 
-        # 3. Syntax validation (dedent snippet if needed; full-file syntax also verified by compileall in replica)
+        # 3. Syntax validation (dedent snippet if needed; compileall also runs in replica)
         import textwrap
 
         syntax_ok = True
@@ -124,7 +128,9 @@ class IndependentVerificationRunner:
                     twin["twin_code"], file_path, original_code, patched_code
                 )
                 if not apply_res.get("applied", True):
-                    errors.append(apply_res.get("error", "Candidate patch could not be applied cleanly"))
+                    errors.append(
+                        apply_res.get("error", "Candidate patch could not be applied cleanly")
+                    )
 
                 # 4. Build / compileall validation inside replica
                 if language.lower() == "python":
@@ -173,8 +179,10 @@ class IndependentVerificationRunner:
                     if exit_status != 0:
                         errors.append(f"Pytest exited with code {exit_status}")
                 else:
-                    # Run standalone compile + structural check when no tests folder exists in target
-                    sanitized_output = "No test suite found in replica directory; zero tests executed."
+                    # Run standalone compile + check when no tests folder exists in target
+                    sanitized_output = (
+                        "No test suite found in replica directory; zero tests executed."
+                    )
                     errors.append("Zero tests executed in target replica")
 
                 # 8 & 9. Startup & Health check validation on repaired replica
@@ -183,7 +191,9 @@ class IndependentVerificationRunner:
                     startup_ok = bool(repaired_probe.get("startup_pass"))
                     health_ok = bool(repaired_probe.get("health_pass"))
                     if not startup_ok or not health_ok:
-                        errors.append(repaired_probe.get("error") or "Repaired replica health check failed")
+                        errors.append(
+                            repaired_probe.get("error") or "Repaired replica health check failed"
+                        )
                 else:
                     startup_ok = build_ok
                     health_ok = False
@@ -201,7 +211,9 @@ class IndependentVerificationRunner:
 
         # Zero executed tests MUST NEVER pass
         unit_ok = total_tests > 0 and failed_tests == 0 and exit_status == 0
-        integration_ok = unit_ok and (health_ok if (Path(source_dir) / "app" / "main.py").exists() else True)
+        integration_ok = unit_ok and (
+            health_ok if (Path(source_dir) / "app" / "main.py").exists() else True
+        )
         regression_struct = self.functional_verifier.run_regression_tests(candidate)
         regression_ok = unit_ok and bool(regression_struct.get("regression_pass"))
 
@@ -231,7 +243,11 @@ class IndependentVerificationRunner:
             else {"cwe_fixed": True}
         )
         c_list = self.constraints.get_constraints_for_cwe(target_cwe) if target_cwe else []
-        constraint_res = self.constraints.validate_patch_constraints(candidate, c_list) if c_list else {"all_satisfied": True}
+        constraint_res = (
+            self.constraints.validate_patch_constraints(candidate, c_list)
+            if c_list
+            else {"all_satisfied": True}
+        )
         policy_ok = bool(
             static_sec.get("security_pass")
             and diff_sec.get("security_pass")
@@ -294,7 +310,9 @@ class IndependentVerificationRunner:
             "coverage_pct": None,
             "duration_ms": duration_ms,
             "exit_status": exit_status,
-            "environment_version": f"Python {sys.version.split()[0]} ({twin['isolation_mode'] if twin else 'none'})",
+            "environment_version": (
+                f"Python {sys.version.split()[0]} ({twin['isolation_mode'] if twin else 'none'})"
+            ),
             "sanitized_output": sanitized_output,
             "error_messages": errors,
             "stage_details": stages,

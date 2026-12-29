@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import AsyncGenerator
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from secureheal.config import settings
 from secureheal.db.models import Base
@@ -37,9 +42,7 @@ def reconfigure_engine(db_url: str) -> None:
     global active_database_url, engine, async_session_factory
     active_database_url = db_url
     engine = _build_engine(db_url)
-    async_session_factory = async_sessionmaker(
-        engine, class_=AsyncSession, expire_on_commit=False
-    )
+    async_session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def init_db() -> str:
@@ -50,7 +53,10 @@ async def init_db() -> str:
         async with engine.begin() as conn:
             await conn.execute(text("SELECT 1"))
             await conn.run_sync(Base.metadata.create_all)
-        logger.info("Database initialized successfully (%s)", "sqlite" if active_database_url.startswith("sqlite") else "postgresql")
+        logger.info(
+            "Database initialized successfully (%s)",
+            "sqlite" if active_database_url.startswith("sqlite") else "postgresql",
+        )
         return active_database_url
     except Exception as exc:
         if settings.DATABASE_FALLBACK_SQLITE and not active_database_url.startswith("sqlite"):

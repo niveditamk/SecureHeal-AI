@@ -10,7 +10,10 @@ from typing import Any
 
 _REDACTION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (
-        re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.DOTALL),
+        re.compile(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            re.DOTALL,
+        ),
         "[REDACTED_PRIVATE_KEY]",
     ),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{12,}\b"), "[REDACTED_OPENAI_KEY]"),
@@ -19,7 +22,9 @@ _REDACTION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[REDACTED_AWS_KEY]"),
     (re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*"), r"\1[REDACTED_TOKEN]"),
     (
-        re.compile(r"(?i)((?:password|passwd|pwd|secret|api_key|apikey|token|jwt_secret)\s*[:=]\s*[\"']?)([^\"'\s,;]{3,})([\"']?)"),
+        re.compile(
+            r"(?i)((?:password|passwd|pwd|secret|api_key|apikey|token|jwt_secret)\s*[:=]\s*[\"']?)([^\"'\s,;]{3,})([\"']?)"
+        ),
         r"\1[REDACTED]\3",
     ),
     (

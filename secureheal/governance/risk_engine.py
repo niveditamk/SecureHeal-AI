@@ -34,7 +34,10 @@ def compute_deterministic_risk(
             "risk_level": "UNKNOWN",
             "risk_score": 1.0,
             "factors": {
-                "verification_missing": {"score": 1.0, "reason": "Independent verification has not been executed"}
+                "verification_missing": {
+                    "score": 1.0,
+                    "reason": "Independent verification has not been executed",
+                }
             },
         }
 
@@ -144,7 +147,8 @@ def build_xai_report(
         "likely_root_cause": rca.get("hypothesis", "Insufficient evidence for root cause"),
         "alternative_causes": rca.get("alternative_explanations", []),
         "why_repair_proposed": cand.get("explanation", "No repair candidate available"),
-        "files_to_change": cand.get("affected_files") or ([cand["file_path"]] if cand.get("file_path") else []),
+        "files_to_change": cand.get("affected_files")
+        or ([cand["file_path"]] if cand.get("file_path") else []),
         "tests_executed": {
             "status": ver.get("status", "NOT_EXECUTED"),
             "total_tests": ver.get("total_tests", 0),

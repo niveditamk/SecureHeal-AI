@@ -36,7 +36,7 @@ class RollbackManager:
         workspace_dir: str | None = None,
         previous_version: str = "1.0.0",
     ) -> dict[str, Any]:
-        """Create a pre-deployment rollback point (with real file snapshot when workspace_dir given)."""
+        """Create a pre-deployment rollback point (snapshots workspace when given)."""
         rollback_id = str(uuid.uuid4())
         snapshot_dir = self.snapshots_root / rollback_id
         snapshot_created = False
@@ -61,7 +61,12 @@ class RollbackManager:
             "status": "active",
         }
         self._rollback_points[rollback_id] = point
-        logger.info("Rollback point created: %s for service %s (snapshot=%s)", rollback_id, service_name, snapshot_created)
+        logger.info(
+            "Rollback point created: %s for service %s (snapshot=%s)",
+            rollback_id,
+            service_name,
+            snapshot_created,
+        )
         return point
 
     def execute_rollback(
@@ -98,7 +103,11 @@ class RollbackManager:
                         health_check_url=health_check_url,
                     )
                     if health_check_url or (target / "tests").exists()
-                    else {"health_check": "not_configured", "smoke_tests": "not_configured", "success": True}
+                    else {
+                        "health_check": "not_configured",
+                        "smoke_tests": "not_configured",
+                        "success": True,
+                    }
                 )
                 result = {
                     "success": bool(ver.get("success", True)),
@@ -135,7 +144,9 @@ class RollbackManager:
 
         point["status"] = "executed"
         point["executed_at"] = datetime.now(timezone.utc).isoformat()
-        logger.info("Rollback executed for point %s (service: %s)", rollback_point_id, point["service_name"])
+        logger.info(
+            "Rollback executed for point %s (service: %s)", rollback_point_id, point["service_name"]
+        )
         return {
             "success": True,
             "rollback_id": rollback_point_id,
@@ -208,7 +219,12 @@ class RollbackManager:
             ),
         }
 
-    def verify_rollback(self, service_name: str, workspace_dir: str | None = None, health_check_url: str | None = None) -> dict[str, Any]:
+    def verify_rollback(
+        self,
+        service_name: str,
+        workspace_dir: str | None = None,
+        health_check_url: str | None = None,
+    ) -> dict[str, Any]:
         """Confirm that a rollback was successful (runs real checks when workspace_dir provided)."""
         if workspace_dir:
             return self.verify_real_rollback(service_name, workspace_dir, health_check_url)

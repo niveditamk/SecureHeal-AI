@@ -24,21 +24,27 @@ class EvidenceCorrelator:
                 continue
 
             # Try to match error details to source files
-            error_events = [e for e in trace.get("events", []) if "exception" in e.get("name", "").lower()]
+            error_events = [
+                e for e in trace.get("events", []) if "exception" in e.get("name", "").lower()
+            ]
             for event in error_events:
                 stack = event.get("attributes", {}).get("exception.stacktrace", "")
                 for src in source_evidence:
                     file_path = src.content.get("file_path", "")
                     if file_path and file_path in stack:
                         # Extract line number from stack trace
-                        line_match = re.search(rf"{re.escape(file_path)}.*?(?:line\s+|:)(\d+)", stack)
-                        correlations.append({
-                            "trace_id": trace["trace_id"],
-                            "source_file": file_path,
-                            "line_number": int(line_match.group(1)) if line_match else None,
-                            "error_type": event.get("attributes", {}).get("exception.type", ""),
-                            "confidence": 0.9 if line_match else 0.6,
-                        })
+                        line_match = re.search(
+                            rf"{re.escape(file_path)}.*?(?:line\s+|:)(\d+)", stack
+                        )
+                        correlations.append(
+                            {
+                                "trace_id": trace["trace_id"],
+                                "source_file": file_path,
+                                "line_number": int(line_match.group(1)) if line_match else None,
+                                "error_type": event.get("attributes", {}).get("exception.type", ""),
+                                "confidence": 0.9 if line_match else 0.6,
+                            }
+                        )
 
         logger.info("Found %d runtime-to-source correlations", len(correlations))
         return correlations
@@ -100,12 +106,14 @@ class EvidenceCorrelator:
             for lang, deps in patterns.items():
                 for vdep in deps:
                     if vdep.lower() in dep_name or vdep.lower() in dep_artifact:
-                        links.append({
-                            "dependency": dep_name or dep_artifact,
-                            "version": dep.content.get("version", "unknown"),
-                            "cwe_id": cwe_id,
-                            "risk": "Dependency may be used in a vulnerable pattern",
-                        })
+                        links.append(
+                            {
+                                "dependency": dep_name or dep_artifact,
+                                "version": dep.content.get("version", "unknown"),
+                                "cwe_id": cwe_id,
+                                "risk": "Dependency may be used in a vulnerable pattern",
+                            }
+                        )
 
         return links
 

@@ -10,8 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -20,6 +19,7 @@ logger = logging.getLogger("secureheal.scanners.gitleaks")
 
 class GitleaksResult(BaseModel):
     """Parsed Gitleaks finding."""
+
     rule_id: str = Field(description="Gitleaks rule ID")
     rule_description: str = Field(description="Human-readable rule description")
     severity: str = Field(description="Severity level (high/critical)")
@@ -104,9 +104,7 @@ async def run_gitleaks_scan(
 
                 # Mask the secret for logging (show only first 4 and last 4 chars)
                 masked_secret = (
-                    (secret[:4] + "..." + secret[-4:])
-                    if len(secret) > 8
-                    else "..." * len(secret)
+                    (secret[:4] + "..." + secret[-4:]) if len(secret) > 8 else "..." * len(secret)
                 )
                 logger.debug("Gitleaks finding: %s in %s", masked_secret, file_path)
 
@@ -192,10 +190,7 @@ async def scan_repository_for_secrets(
             findings = [findings]
 
         # Filter to only leaked status
-        leaked = [
-            f for f in findings
-            if f.get("Status", "") == "leaked"
-        ]
+        leaked = [f for f in findings if f.get("Status", "") == "leaked"]
 
         parsed: list[GitleaksResult] = []
         for finding in leaked:

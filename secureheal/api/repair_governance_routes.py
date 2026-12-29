@@ -1,4 +1,4 @@
-"""Repairs, candidates, digital twins, verification, approvals, deployments, rollback, recovery, metrics & experiments."""
+"""Repairs, candidates, digital twins, verification, approvals, deployment & experiment routes."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from secureheal.db.models import (
     DeveloperFeedback,
     DigitalTwin,
     Incident,
-    KnowledgeMemory,
     RecoveryHistory,
     RepairCandidate,
     RollbackPoint,
@@ -34,7 +33,7 @@ from secureheal.deployment.controller import deployment_controller
 from secureheal.experiments.runner import experiment_engine
 from secureheal.governance.rollback import rollback_manager
 from secureheal.knowledge.retrieval import knowledge_base
-from secureheal.twin.manager import is_docker_daemon_available, twin_manager
+from secureheal.twin.manager import is_docker_daemon_available
 from secureheal.verification.runner import verification_runner
 
 repairs_router = APIRouter(prefix="/api/repairs", tags=["repairs"])
@@ -106,7 +105,11 @@ async def list_candidates(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    stmt = select(RepairCandidate).order_by(desc(RepairCandidate.rank_score), desc(RepairCandidate.created_at)).limit(200)
+    stmt = (
+        select(RepairCandidate)
+        .order_by(desc(RepairCandidate.rank_score), desc(RepairCandidate.created_at))
+        .limit(200)
+    )
     if incident_id:
         inc = await SecureHealRepository(session).get_incident_by_id_or_code(incident_id)
         if inc:
@@ -124,25 +127,47 @@ async def compare_candidates(
     inc = await SecureHealRepository(session).get_incident_by_id_or_code(incident_key)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
-    cands = list((await session.execute(select(RepairCandidate).where(RepairCandidate.incident_id == inc.id).order_by(desc(RepairCandidate.rank_score)))).scalars().all())
-    vers = list((await session.execute(select(VerificationResult).where(VerificationResult.incident_id == inc.id))).scalars().all())
+    cands = list(
+        (
+            await session.execute(
+                select(RepairCandidate)
+                .where(RepairCandidate.incident_id == inc.id)
+                .order_by(desc(RepairCandidate.rank_score))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    vers = list(
+        (
+            await session.execute(
+                select(VerificationResult).where(VerificationResult.incident_id == inc.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     ver_map = {v.candidate_id: v for v in vers}
     comparison = []
     for c in cands:
         v = ver_map.get(c.id)
-        comparison.append({
-            **_cand_dict(c),
-            "verification": {
-                "status": v.status,
-                "total_tests": v.total_tests,
-                "passed_tests": v.passed_tests,
-                "failed_tests": v.failed_tests,
-                "duration_ms": v.duration_ms,
-                "functional_pass": v.functional_pass,
-                "security_pass": v.security_pass,
-                "regression_pass": v.regression_pass,
-            } if v else None,
-        })
+        comparison.append(
+            {
+                **_cand_dict(c),
+                "verification": {
+                    "status": v.status,
+                    "total_tests": v.total_tests,
+                    "passed_tests": v.passed_tests,
+                    "failed_tests": v.failed_tests,
+                    "duration_ms": v.duration_ms,
+                    "functional_pass": v.functional_pass,
+                    "security_pass": v.security_pass,
+                    "regression_pass": v.regression_pass,
+                }
+                if v
+                else None,
+            }
+        )
     return {"incident_id": inc.incident_code, "candidates": comparison}
 
 
@@ -151,7 +176,15 @@ async def list_digital_twins(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    rows = list((await session.execute(select(DigitalTwin).order_by(desc(DigitalTwin.created_at)).limit(100))).scalars().all())
+    rows = list(
+        (
+            await session.execute(
+                select(DigitalTwin).order_by(desc(DigitalTwin.created_at)).limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return {
         "docker_available": is_docker_daemon_available(),
         "twins": [
@@ -289,35 +322,43 @@ async def list_approval_requests(
         inc = await session.get(Incident, r.incident_id)
         cand = await session.get(RepairCandidate, r.candidate_id)
         ver = (
-            await session.execute(select(VerificationResult).where(VerificationResult.candidate_id == r.candidate_id).order_by(desc(VerificationResult.created_at)))
+            await session.execute(
+                select(VerificationResult)
+                .where(VerificationResult.candidate_id == r.candidate_id)
+                .order_by(desc(VerificationResult.created_at))
+            )
         ).scalar_one_or_none()
-        items.append({
-            "id": r.id,
-            "incident_id": r.incident_id,
-            "incident_code": inc.incident_code if inc else "",
-            "service_name": inc.service_name if inc else "",
-            "candidate_id": r.candidate_id,
-            "candidate": _cand_dict(cand) if cand else None,
-            "verification": {
-                "status": ver.status,
-                "total_tests": ver.total_tests,
-                "passed_tests": ver.passed_tests,
-                "failed_tests": ver.failed_tests,
-                "duration_ms": ver.duration_ms,
-                "functional_pass": ver.functional_pass,
-                "security_pass": ver.security_pass,
-                "regression_pass": ver.regression_pass,
-            } if ver else None,
-            "application_version": r.application_version,
-            "candidate_hash": r.candidate_hash,
-            "risk_level": r.risk_level,
-            "risk_score": r.risk_score,
-            "risk_factors": r.risk_factors,
-            "xai_report": r.xai_report,
-            "rollback_plan": r.rollback_plan,
-            "status": r.status,
-            "requested_at": r.requested_at.isoformat() if r.requested_at else None,
-        })
+        items.append(
+            {
+                "id": r.id,
+                "incident_id": r.incident_id,
+                "incident_code": inc.incident_code if inc else "",
+                "service_name": inc.service_name if inc else "",
+                "candidate_id": r.candidate_id,
+                "candidate": _cand_dict(cand) if cand else None,
+                "verification": {
+                    "status": ver.status,
+                    "total_tests": ver.total_tests,
+                    "passed_tests": ver.passed_tests,
+                    "failed_tests": ver.failed_tests,
+                    "duration_ms": ver.duration_ms,
+                    "functional_pass": ver.functional_pass,
+                    "security_pass": ver.security_pass,
+                    "regression_pass": ver.regression_pass,
+                }
+                if ver
+                else None,
+                "application_version": r.application_version,
+                "candidate_hash": r.candidate_hash,
+                "risk_level": r.risk_level,
+                "risk_score": r.risk_score,
+                "risk_factors": r.risk_factors,
+                "xai_report": r.xai_report,
+                "rollback_plan": r.rollback_plan,
+                "status": r.status,
+                "requested_at": r.requested_at.isoformat() if r.requested_at else None,
+            }
+        )
     return {"approval_requests": items, "total": len(items)}
 
 
@@ -341,11 +382,15 @@ async def decide_approval(
 
     if body.decision == "approved":
         if not cand.eligible:
-            raise HTTPException(status_code=400, detail="Cannot approve an ineligible/unverified candidate")
+            raise HTTPException(
+                status_code=400, detail="Cannot approve an ineligible/unverified candidate"
+            )
         if compute_code_hash(cand.patched_code) != app_req.candidate_hash:
             app_req.status = "invalidated"
             await session.commit()
-            raise HTTPException(status_code=409, detail="Candidate code hash changed after review package creation")
+            raise HTTPException(
+                status_code=409, detail="Candidate code hash changed after review package creation"
+            )
 
     dec_record = Approval(
         approval_request_id=app_req.id,
@@ -364,11 +409,22 @@ async def decide_approval(
         app_req.status = "approved"
         cand.status = "approved"
         inc.status = "approved"
-        knowledge_base.add_security_knowledge([{
-            "id": f"verified_{inc.incident_code}_{cand.candidate_code}",
-            "content": f"Verified fix for {inc.classification} ({inc.language}): {cand.explanation}\nDiff:\n{cand.diff}",
-            "metadata": {"cwe_id": inc.classification, "language": inc.language, "source_incident_id": inc.incident_code},
-        }])
+        knowledge_base.add_security_knowledge(
+            [
+                {
+                    "id": f"verified_{inc.incident_code}_{cand.candidate_code}",
+                    "content": (
+                        f"Verified fix for {inc.classification} ({inc.language}): "
+                        f"{cand.explanation}\nDiff:\n{cand.diff}"
+                    ),
+                    "metadata": {
+                        "cwe_id": inc.classification,
+                        "language": inc.language,
+                        "source_incident_id": inc.incident_code,
+                    },
+                }
+            ]
+        )
     elif body.decision == "rejected":
         app_req.status = "rejected"
         cand.status = "rejected"
@@ -376,13 +432,35 @@ async def decide_approval(
         knowledge_base.store_rejected_solution(
             f"rejected_{inc.incident_code}_{cand.candidate_code}",
             f"Rejected patch for {inc.classification}: {body.comment}\nDiff:\n{cand.diff}",
-            {"cwe_id": inc.classification, "language": inc.language, "source_incident_id": inc.incident_code},
+            {
+                "cwe_id": inc.classification,
+                "language": inc.language,
+                "source_incident_id": inc.incident_code,
+            },
         )
-        session.add(DeveloperFeedback(incident_id=inc.id, candidate_id=cand.id, user_id=current_user.id, username=current_user.username, feedback_type="rejection", comment=body.comment or "Rejected by reviewer"))
+        session.add(
+            DeveloperFeedback(
+                incident_id=inc.id,
+                candidate_id=cand.id,
+                user_id=current_user.id,
+                username=current_user.username,
+                feedback_type="rejection",
+                comment=body.comment or "Rejected by reviewer",
+            )
+        )
     elif body.decision == "modification_requested":
         app_req.status = "modification_requested"
         inc.status = "modification_requested"
-        session.add(DeveloperFeedback(incident_id=inc.id, candidate_id=cand.id, user_id=current_user.id, username=current_user.username, feedback_type="modification_request", comment=body.comment or "Modification requested"))
+        session.add(
+            DeveloperFeedback(
+                incident_id=inc.id,
+                candidate_id=cand.id,
+                user_id=current_user.id,
+                username=current_user.username,
+                feedback_type="modification_request",
+                comment=body.comment or "Modification requested",
+            )
+        )
     elif body.decision == "retest_requested":
         app_req.status = "retest_requested"
 
@@ -397,7 +475,15 @@ async def decide_approval(
         details={"candidate_id": cand.id, "comment": body.comment},
     )
     await session.commit()
-    event_bus.publish("approval.decided", {"approval_request_id": app_req.id, "incident_id": inc.id, "decision": body.decision, "reviewer": current_user.username})
+    event_bus.publish(
+        "approval.decided",
+        {
+            "approval_request_id": app_req.id,
+            "incident_id": inc.id,
+            "decision": body.decision,
+            "reviewer": current_user.username,
+        },
+    )
 
     deploy_res = None
     if body.decision == "approved" and body.deploy_immediately:
@@ -410,7 +496,12 @@ async def decide_approval(
             simulate_health_failure=body.simulate_health_failure,
         )
 
-    return {"status": app_req.status, "approval_id": dec_record.id, "reviewer": current_user.username, "deployment": deploy_res}
+    return {
+        "status": app_req.status,
+        "approval_id": dec_record.id,
+        "reviewer": current_user.username,
+        "deployment": deploy_res,
+    }
 
 
 @deployments_router.get("")
@@ -418,7 +509,11 @@ async def list_deployments(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    rows = list((await session.execute(select(Deployment).order_by(desc(Deployment.started_at)).limit(100))).scalars().all())
+    rows = list(
+        (await session.execute(select(Deployment).order_by(desc(Deployment.started_at)).limit(100)))
+        .scalars()
+        .all()
+    )
     return {
         "deployments": [
             {
@@ -465,7 +560,15 @@ async def list_rollback_points(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    rows = list((await session.execute(select(RollbackPoint).order_by(desc(RollbackPoint.created_at)).limit(100))).scalars().all())
+    rows = list(
+        (
+            await session.execute(
+                select(RollbackPoint).order_by(desc(RollbackPoint.created_at)).limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return {
         "rollback_points": [
             {
@@ -522,7 +625,9 @@ async def manual_rollback(
                 smoke_test_status=res.get("verification", {}).get("smoke_tests", "NOT_EXECUTED"),
                 duration_ms=float(res.get("duration_ms", 0.0)),
                 evidence=res,
-                verdict="Manual rollback executed" if res.get("success") else "Manual rollback failed",
+                verdict="Manual rollback executed"
+                if res.get("success")
+                else "Manual rollback failed",
             )
         )
     await SecureHealRepository(session).record_audit(
@@ -544,7 +649,15 @@ async def list_recovery_history(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    rows = list((await session.execute(select(RecoveryHistory).order_by(desc(RecoveryHistory.created_at)).limit(100))).scalars().all())
+    rows = list(
+        (
+            await session.execute(
+                select(RecoveryHistory).order_by(desc(RecoveryHistory.created_at)).limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return {
         "recovery_history": [
             {
@@ -574,25 +687,39 @@ async def get_dashboard_metrics(
     """Return real database-backed operational KPIs (never fabricated)."""
     apps = list((await session.execute(select(Application))).scalars().all())
     incidents = list((await session.execute(select(Incident))).scalars().all())
-    pending_apps = (await session.execute(select(func.count(ApprovalRequest.id)).where(ApprovalRequest.status == "pending"))).scalar_one()
+    pending_apps = (
+        await session.execute(
+            select(func.count(ApprovalRequest.id)).where(ApprovalRequest.status == "pending")
+        )
+    ).scalar_one()
     deployments = list((await session.execute(select(Deployment))).scalars().all())
-    rollbacks = (await session.execute(select(func.count(RollbackPoint.id)).where(RollbackPoint.status == "executed"))).scalar_one()
+    rollbacks = (
+        await session.execute(
+            select(func.count(RollbackPoint.id)).where(RollbackPoint.status == "executed")
+        )
+    ).scalar_one()
     recoveries = list((await session.execute(select(RecoveryHistory))).scalars().all())
 
     successful_repairs = sum(1 for d in deployments if d.status == "deployed")
-    failed_repairs = sum(1 for d in deployments if d.status in ("rolled_back", "rollback_failed", "failed"))
+    failed_repairs = sum(
+        1 for d in deployments if d.status in ("rolled_back", "rollback_failed", "failed")
+    )
     avg_rec_ms = (
-        round(sum(r.duration_ms for r in recoveries) / len(recoveries), 2)
-        if recoveries
-        else None
+        round(sum(r.duration_ms for r in recoveries) / len(recoveries), 2) if recoveries else None
     )
 
     return {
         "registered_applications": len(apps),
         "healthy_applications": sum(1 for a in apps if a.status == "healthy"),
         "total_incidents": len(incidents),
-        "active_incidents": sum(1 for i in incidents if i.status not in ("deployed", "resolved", "rejected", "closed")),
-        "critical_incidents": sum(1 for i in incidents if i.severity == "critical" and i.status not in ("deployed", "resolved", "closed")),
+        "active_incidents": sum(
+            1 for i in incidents if i.status not in ("deployed", "resolved", "rejected", "closed")
+        ),
+        "critical_incidents": sum(
+            1
+            for i in incidents
+            if i.severity == "critical" and i.status not in ("deployed", "resolved", "closed")
+        ),
         "pending_approvals": int(pending_apps),
         "successful_repairs": successful_repairs,
         "failed_repairs": failed_repairs,

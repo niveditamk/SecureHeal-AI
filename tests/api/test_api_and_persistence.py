@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,14 +27,16 @@ def demo_workspace_and_db(tmp_path, monkeypatch):
 
     # Copy target_services/python_fastapi into isolated tmp demo_workspace
     src = PROJECT_ROOT / "target_services" / "python_fastapi"
-    shutil.copytree(src, demo_ws / "python_fastapi", ignore=shutil.ignore_patterns("__pycache__", "*.db"))
+    shutil.copytree(
+        src, demo_ws / "python_fastapi", ignore=shutil.ignore_patterns("__pycache__", "*.db")
+    )
 
     with TestClient(app) as client:
         yield client, db_file, demo_ws
 
 
 def test_workflow_1_failure_diagnosis_verify_approve_deploy_recover(demo_workspace_and_db):
-    """WORKFLOW 1: Failure -> Diagnosis -> Repair -> Independent Verification -> Human Approval -> Controlled Deploy -> Healthy."""
+    """WORKFLOW 1: Failure -> Diagnosis -> Repair -> Verification -> Approval -> Deploy."""
     client, _, demo_ws = demo_workspace_and_db
     dev_headers = _login(client, "developer", "Dev@SecureHeal1!")
     rev_headers = _login(client, "reviewer", "Reviewer@SecureHeal1!")
@@ -73,7 +74,9 @@ def test_workflow_1_failure_diagnosis_verify_approve_deploy_recover(demo_workspa
     assert run_data["eligible_count"] >= 1
 
     # Developer cannot approve (RBAC check!)
-    approvals = client.get("/api/approvals?status=pending", headers=rev_headers).json()["approval_requests"]
+    approvals = client.get("/api/approvals?status=pending", headers=rev_headers).json()[
+        "approval_requests"
+    ]
     req_id = next(a["id"] for a in approvals if a["incident_code"] == "E2E-WF1")
     forbidden = client.post(
         f"/api/approvals/{req_id}/decide",
@@ -85,7 +88,11 @@ def test_workflow_1_failure_diagnosis_verify_approve_deploy_recover(demo_workspa
     # Reviewer approves and deploys to demo workspace
     dec = client.post(
         f"/api/approvals/{req_id}/decide",
-        json={"decision": "approved", "comment": "Verified via pytest and diff", "deploy_immediately": True},
+        json={
+            "decision": "approved",
+            "comment": "Verified via pytest and diff",
+            "deploy_immediately": True,
+        },
         headers=rev_headers,
     )
     assert dec.status_code == 200, dec.text
@@ -96,7 +103,7 @@ def test_workflow_1_failure_diagnosis_verify_approve_deploy_recover(demo_workspa
 
     # Confirm patched file in demo_workspace actually contains parameterized query
     patched_main = (demo_ws / "python_fastapi" / "app" / "main.py").read_text(encoding="utf-8")
-    assert "conn.execute(sql, (f\"%{req.query}%\",))" in patched_main or "?" in patched_main
+    assert 'conn.execute(sql, (f"%{req.query}%",))' in patched_main or "?" in patched_main
 
 
 def test_workflow_3_human_rejection_blocks_deployment(demo_workspace_and_db):
@@ -116,7 +123,9 @@ def test_workflow_3_human_rejection_blocks_deployment(demo_workspace_and_db):
         headers=dev_headers,
     )
     assert run.status_code == 200
-    approvals = client.get("/api/approvals?status=pending", headers=rev_headers).json()["approval_requests"]
+    approvals = client.get("/api/approvals?status=pending", headers=rev_headers).json()[
+        "approval_requests"
+    ]
     app_req = next(a for a in approvals if a["incident_code"] == "E2E-WF3")
 
     rej = client.post(
@@ -137,7 +146,7 @@ def test_workflow_3_human_rejection_blocks_deployment(demo_workspace_and_db):
 
 
 def test_workflow_4_failed_deployment_triggers_real_rollback(demo_workspace_and_db):
-    """WORKFLOW 4: Deployment -> Health check failure -> Actual rollback -> Previous version restored."""
+    """WORKFLOW 4: Deployment -> Health check failure -> Rollback -> Version restored."""
     client, _, demo_ws = demo_workspace_and_db
     dev_headers = _login(client, "developer", "Dev@SecureHeal1!")
     rev_headers = _login(client, "reviewer", "Reviewer@SecureHeal1!")
@@ -167,7 +176,9 @@ def test_workflow_4_failed_deployment_triggers_real_rollback(demo_workspace_and_
         },
         headers=dev_headers,
     )
-    approvals = client.get("/api/approvals?status=pending", headers=rev_headers).json()["approval_requests"]
+    approvals = client.get("/api/approvals?status=pending", headers=rev_headers).json()[
+        "approval_requests"
+    ]
     app_req = next(a for a in approvals if a["incident_code"] == "E2E-WF4")
 
     dec = client.post(

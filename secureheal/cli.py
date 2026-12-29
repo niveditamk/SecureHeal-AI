@@ -6,7 +6,6 @@ import argparse
 import asyncio
 import json
 import sqlite3
-import sys
 import time
 from pathlib import Path
 
@@ -52,9 +51,10 @@ def cmd_monitor(follow: bool) -> None:
     async def _run() -> None:
         await init_db()
         await seed_default_applications()
-        from secureheal.db.session import async_session_factory
-        from secureheal.db.models import Application
         from sqlalchemy import select
+
+        from secureheal.db.models import Application
+        from secureheal.db.session import async_session_factory
 
         while True:
             async with async_session_factory() as session:
@@ -68,7 +68,11 @@ def cmd_monitor(follow: bool) -> None:
                         f"cpu={m.get('cpu_percent')}% | ram={m.get('memory_percent')}% | "
                         f"latency={m.get('response_time_ms')}ms | req={m.get('request_count')} | "
                         f"err={m.get('exception_count')} ({float(m.get('error_rate', 0.0)):.1%})"
-                        + (f" | INCIDENT={m.get('created_incident_code')}" if m.get("created_incident_code") else ""),
+                        + (
+                            f" | INCIDENT={m.get('created_incident_code')}"
+                            if m.get("created_incident_code")
+                            else ""
+                        ),
                         flush=True,
                     )
             if not follow:
@@ -84,18 +88,30 @@ def cmd_twin_status(follow: bool) -> None:
 
     while True:
         docker_ok = is_docker_daemon_available()
-        mode = "Docker Container Mode (READY)" if docker_ok else "Docker Daemon Unavailable (BLOCKED for Docker; Isolated Test Replica Fallback Active)"
+        mode = (
+            "Docker Container Mode (READY)"
+            if docker_ok
+            else (
+                "Docker Daemon Unavailable "
+                "(BLOCKED for Docker; Isolated Test Replica Fallback Active)"
+            )
+        )
         print(f"[Digital Twin] {time.strftime('%Y-%m-%d %H:%M:%S')} | Mode: {mode}", flush=True)
         db_path = Path(settings.SQLITE_FALLBACK_PATH)
         if db_path.exists():
             try:
                 conn = sqlite3.connect(str(db_path))
                 rows = conn.execute(
-                    "SELECT twin_code, isolation_mode, status, cpu_baseline, cpu_repaired, latency_baseline_ms, latency_repaired_ms "
+                    "SELECT twin_code, isolation_mode, status, cpu_baseline, cpu_repaired, "
+                    "latency_baseline_ms, latency_repaired_ms "
                     "FROM digital_twins ORDER BY created_at DESC LIMIT 5"
                 ).fetchall()
                 for r in rows:
-                    print(f"  {r[0]} | mode={r[1]} | status={r[2]} | cpu={r[3]}->{r[4]} | lat_ms={r[5]}->{r[6]}", flush=True)
+                    print(
+                        f"  {r[0]} | mode={r[1]} | status={r[2]} "
+                        f"| cpu={r[3]}->{r[4]} | lat_ms={r[5]}->{r[6]}",
+                        flush=True,
+                    )
                 conn.close()
             except Exception:
                 pass
@@ -111,7 +127,9 @@ def cmd_status() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="secureheal.cli", description="SecureHeal-AI Terminal CLI")
+    parser = argparse.ArgumentParser(
+        prog="secureheal.cli", description="SecureHeal-AI Terminal CLI"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_logs = sub.add_parser("logs", help="Stream component logs")

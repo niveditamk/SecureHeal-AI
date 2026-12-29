@@ -30,7 +30,9 @@ class FunctionalVerifier:
         return {
             "functional_pass": passed,
             "checks": checks,
-            "details": "All functional checks passed" if passed else f"Failed checks: {[k for k, v in checks.items() if not v]}",
+            "details": "All functional checks passed"
+            if passed
+            else f"Failed checks: {[k for k, v in checks.items() if not v]}",
         }
 
     def check_api_compatibility(self, patch: dict, api_spec: dict | None = None) -> dict:
@@ -40,7 +42,9 @@ class FunctionalVerifier:
         # Check that endpoint decorators are preserved
         import re
 
-        original_routes = set(re.findall(r'@(?:app|router)\.\w+\(["\']([^"\']+)', patch.get("original_code", "")))
+        original_routes = set(
+            re.findall(r'@(?:app|router)\.\w+\(["\']([^"\']+)', patch.get("original_code", ""))
+        )
         patched_routes = set(re.findall(r'@(?:app|router)\.\w+\(["\']([^"\']+)', patched))
 
         removed_routes = original_routes - patched_routes
@@ -49,12 +53,12 @@ class FunctionalVerifier:
         return {
             "api_compatible": compatible,
             "removed_routes": list(removed_routes),
-            "details": "API contract preserved" if compatible else f"Removed routes: {removed_routes}",
+            "details": "API contract preserved"
+            if compatible
+            else f"Removed routes: {removed_routes}",
         }
 
-    def run_regression_tests(
-        self, patch: dict, test_results_baseline: dict | None = None
-    ) -> dict:
+    def run_regression_tests(self, patch: dict, test_results_baseline: dict | None = None) -> dict:
         """Compare patched code behavior against baseline test results."""
         # In the prototype, this performs structural regression checks
         patched = patch.get("patched_code", "")
@@ -72,7 +76,9 @@ class FunctionalVerifier:
         return {
             "regression_pass": regression_free,
             "error_handling_preserved": patched_except_count >= original_except_count,
-            "details": "No regressions detected" if regression_free else "Error handling may have been removed",
+            "details": "No regressions detected"
+            if regression_free
+            else "Error handling may have been removed",
         }
 
     @staticmethod

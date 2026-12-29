@@ -218,6 +218,7 @@
       "type": "shell",
       "command": "powershell",
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/GITHUB-SYNC.ps1"],
+      "presentation": { "panel": "dedicated", "group": "10 - GITHUB STATUS", "reveal": "always" },
       "problemMatcher": []
     },
     {

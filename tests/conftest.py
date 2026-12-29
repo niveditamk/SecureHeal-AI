@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
-
 import pytest
 
 
@@ -35,27 +32,27 @@ def sample_state() -> dict:
 @pytest.fixture
 def vulnerable_python_code() -> str:
     """Return a sample vulnerable Python code snippet (CWE-89)."""
-    return '''
+    return """
 import sqlite3
 
 def search_users(query):
     conn = sqlite3.connect("test.db")
     sql = f"SELECT * FROM users WHERE name LIKE '%{query}%'"
     return conn.execute(sql).fetchall()
-'''
+"""
 
 
 @pytest.fixture
 def fixed_python_code() -> str:
     """Return the secure version of the vulnerable code (CWE-89 fixed)."""
-    return '''
+    return """
 import sqlite3
 
 def search_users(query):
     conn = sqlite3.connect("test.db")
     sql = "SELECT * FROM users WHERE name LIKE ?"
     return conn.execute(sql, (f"%{query}%",)).fetchall()
-'''
+"""
 
 
 @pytest.fixture
@@ -83,7 +80,7 @@ def sample_root_cause() -> dict:
     return {
         "incident_id": "test-001",
         "hypothesis": "User-controlled input is concatenated into a raw SQL query via f-string, "
-                      "allowing arbitrary SQL injection through the 'query' parameter.",
+        "allowing arbitrary SQL injection through the 'query' parameter.",
         "causal_chain": [
             "User submits malicious input via POST /api/users/search",
             "FastAPI deserializes 'query' field from request body",
@@ -105,10 +102,17 @@ def sample_candidate_patch() -> dict:
         "incident_id": "test-001",
         "cwe_id": "CWE-89",
         "file_path": "target_services/python_fastapi/app/main.py",
-        "original_code": 'sql = f"SELECT id, username, email, role FROM users WHERE {req.field} LIKE \'%{req.query}%\'"',
-        "patched_code": 'sql = "SELECT id, username, email, role FROM users WHERE username LIKE ?"\n'
-                        '        cursor = conn.execute(sql, (f"%{req.query}%",))',
-        "explanation": "Replace f-string SQL interpolation with parameterized query using ? placeholder.",
+        "original_code": (
+            'sql = f"SELECT id, username, email, role FROM users '
+            "WHERE {req.field} LIKE '%{req.query}%'\""
+        ),
+        "patched_code": (
+            'sql = "SELECT id, username, email, role FROM users WHERE username LIKE ?"\n'
+            '        cursor = conn.execute(sql, (f"%{req.query}%",))'
+        ),
+        "explanation": (
+            "Replace f-string SQL interpolation with parameterized query using ? placeholder."
+        ),
         "constraints_met": ["no_string_formatting_in_sql", "use_parameterized_queries"],
     }
 

@@ -163,7 +163,13 @@ class KnowledgeGraphService:
                 self.add_relation(mod_id, fn_id, "CONTAINS", origin="observed")
             for imp in ctx.imports:
                 dep_id = f"dep:{imp.name.split('.')[0]}"
-                dep_type = "Database" if any(db in imp.name.lower() for db in ("sqlite", "psycopg", "sqlalchemy", "jpa")) else "Dependency"
+                dep_type = (
+                    "Database"
+                    if any(
+                        db in imp.name.lower() for db in ("sqlite", "psycopg", "sqlalchemy", "jpa")
+                    )
+                    else "Dependency"
+                )
                 self.upsert_node(dep_id, dep_type, imp.name.split(".")[0])
                 self.add_relation(mod_id, dep_id, "DEPENDS_ON", origin="observed")
 
@@ -185,7 +191,12 @@ class KnowledgeGraphService:
         inc_node = f"incident:{incident_id}"
         svc_node = f"service:{service_name}"
         self.upsert_node(svc_node, "Service", service_name)
-        self.upsert_node(inc_node, "Incident", f"{incident_id} ({classification})", {"classification": classification})
+        self.upsert_node(
+            inc_node,
+            "Incident",
+            f"{incident_id} ({classification})",
+            {"classification": classification},
+        )
         self.add_relation(inc_node, svc_node, "AFFECTS", origin="observed")
 
         for idx, ev in enumerate(evidence_items[:15]):
@@ -210,7 +221,9 @@ class KnowledgeGraphService:
                 confidence=float(root_cause.get("confidence", 0.5)),
             )
             for idx in range(min(3, len(evidence_items))):
-                self.add_relation(rc_node, f"evidence:{incident_id}:{idx}", "SUPPORTED_BY", origin="observed")
+                self.add_relation(
+                    rc_node, f"evidence:{incident_id}:{idx}", "SUPPORTED_BY", origin="observed"
+                )
 
             aff_file = root_cause.get("affected_component", {}).get("file")
             if aff_file:
@@ -220,12 +233,19 @@ class KnowledgeGraphService:
 
         for idx, cand in enumerate(candidates or []):
             rep_node = f"repair:{cand.get('candidate_code', f'{incident_id}-{idx}')}"
-            self.upsert_node(rep_node, "Repair", cand.get("file_path", "patch"), {"status": cand.get("status", "generated")})
+            self.upsert_node(
+                rep_node,
+                "Repair",
+                cand.get("file_path", "patch"),
+                {"status": cand.get("status", "generated")},
+            )
             self.add_relation(inc_node, rep_node, "REPAIRED_BY", origin="ai_inferred")
 
         if deployment:
             dep_node = f"deployment:{deployment.get('id', incident_id)}"
-            self.upsert_node(dep_node, "Deployment", f"Deploy {deployment.get('deployed_version', '')}")
+            self.upsert_node(
+                dep_node, "Deployment", f"Deploy {deployment.get('deployed_version', '')}"
+            )
             self.add_relation(inc_node, dep_node, "APPROVED_BY", origin="observed")
 
         if recovery:
@@ -245,15 +265,19 @@ class KnowledgeGraphService:
             if data.get("relation") == "POSSIBLY_CAUSED_BY":
                 attrs = self.graph.nodes[target]
                 support_count = sum(
-                    1 for _, _, ed in self.graph.out_edges(target, data=True) if ed.get("relation") == "SUPPORTED_BY"
+                    1
+                    for _, _, ed in self.graph.out_edges(target, data=True)
+                    if ed.get("relation") == "SUPPORTED_BY"
                 )
-                ranked.append({
-                    "node_id": target,
-                    "hypothesis": attrs.get("label"),
-                    "origin": data.get("origin", "ai_inferred"),
-                    "confidence": data.get("confidence", 0.0),
-                    "supporting_evidence_count": support_count,
-                })
+                ranked.append(
+                    {
+                        "node_id": target,
+                        "hypothesis": attrs.get("label"),
+                        "origin": data.get("origin", "ai_inferred"),
+                        "confidence": data.get("confidence", 0.0),
+                        "supporting_evidence_count": support_count,
+                    }
+                )
         ranked.sort(key=lambda x: (x["supporting_evidence_count"], x["confidence"]), reverse=True)
         return ranked
 
@@ -264,10 +288,7 @@ class KnowledgeGraphService:
         # Nodes depending on this node + nodes reachable downstream
         ancestors = nx.ancestors(self.graph, node_id)
         descendants = nx.descendants(self.graph, node_id)
-        impacted = [
-            {"id": nid, **self.graph.nodes[nid]}
-            for nid in sorted(ancestors | descendants)
-        ]
+        impacted = [{"id": nid, **self.graph.nodes[nid]} for nid in sorted(ancestors | descendants)]
         return {
             "node_id": node_id,
             "impacted_nodes": impacted,
@@ -286,11 +307,13 @@ class KnowledgeGraphService:
                 other_targets = {v for _, v in self.graph.out_edges(nid)}
                 shared = targets & other_targets
                 if shared:
-                    related.append({
-                        "incident_node": nid,
-                        "label": attrs.get("label"),
-                        "shared_entities": sorted(shared),
-                    })
+                    related.append(
+                        {
+                            "incident_node": nid,
+                            "label": attrs.get("label"),
+                            "shared_entities": sorted(shared),
+                        }
+                    )
         return related
 
     def get_event_timeline(self, incident_id: str) -> list[dict[str, Any]]:
@@ -299,17 +322,21 @@ class KnowledgeGraphService:
         if not self.graph.has_node(inc_node):
             return []
         events = []
-        for u, v, data in list(self.graph.in_edges(inc_node, data=True)) + list(self.graph.out_edges(inc_node, data=True)):
+        for u, v, data in list(self.graph.in_edges(inc_node, data=True)) + list(
+            self.graph.out_edges(inc_node, data=True)
+        ):
             other = u if v == inc_node else v
             attrs = self.graph.nodes.get(other, {})
-            events.append({
-                "node_id": other,
-                "node_type": attrs.get("node_type", ""),
-                "label": attrs.get("label", other),
-                "relation": data.get("relation", ""),
-                "origin": data.get("origin", "observed"),
-                "timestamp": data.get("timestamp", ""),
-            })
+            events.append(
+                {
+                    "node_id": other,
+                    "node_type": attrs.get("node_type", ""),
+                    "label": attrs.get("label", other),
+                    "relation": data.get("relation", ""),
+                    "origin": data.get("origin", "observed"),
+                    "timestamp": data.get("timestamp", ""),
+                }
+            )
         events.sort(key=lambda e: e.get("timestamp", ""))
         return events
 

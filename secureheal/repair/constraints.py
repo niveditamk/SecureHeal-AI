@@ -28,7 +28,8 @@ _CWE_CONSTRAINTS: dict[str, list[str]] = {
     ],
     "CWE-918": [
         "Must validate and whitelist allowed destination URLs/hosts",
-        "Must block requests to internal/private IP ranges (10.x, 172.16-31.x, 192.168.x, 127.x, ::1)",
+        "Must block requests to internal/private IP ranges "
+        "(10.x, 172.16-31.x, 192.168.x, 127.x, ::1)",
         "Must not follow redirects to untrusted destinations",
         "Must enforce URL scheme restrictions (allow only https where possible)",
     ],
@@ -45,7 +46,8 @@ _CWE_CONSTRAINTS: dict[str, list[str]] = {
         "Must never use shell=True with user-controlled input",
     ],
     "CWE-502": [
-        "Must not deserialize untrusted data with unsafe deserializers (pickle, shelve, ObjectInputStream)",
+        "Must not deserialize untrusted data with unsafe deserializers "
+        "(pickle, shelve, ObjectInputStream)",
         "Must use safe serialization formats (JSON, Protocol Buffers) for untrusted input",
         "Must validate and constrain deserialized object types against an allowlist",
         "Must implement integrity checks on serialized data where applicable",
@@ -74,16 +76,16 @@ class SecurityConstraints:
             ]
 
         # Universal constraints always apply
-        constraints.extend([
-            "Patch must be minimal — change only what is necessary to fix the vulnerability",
-            "Patch must preserve existing API contracts and response formats",
-            "Patch must be compatible with the service's existing dependencies",
-        ])
+        constraints.extend(
+            [
+                "Patch must be minimal — change only what is necessary to fix the vulnerability",
+                "Patch must preserve existing API contracts and response formats",
+                "Patch must be compatible with the service's existing dependencies",
+            ]
+        )
         return constraints
 
-    def validate_patch_constraints(
-        self, patch: dict, constraints: list[str]
-    ) -> dict:
+    def validate_patch_constraints(self, patch: dict, constraints: list[str]) -> dict:
         """Check if a patch satisfies all specified constraints.
 
         Returns a summary dict with per-constraint results.
@@ -123,7 +125,14 @@ class SecurityConstraints:
 
         # Authorization check
         if "authorization" in cl and "check" in cl:
-            good_patterns = ["depends(", "authorized", "permission", "role", "@login_required", "@preauthorize"]
+            good_patterns = [
+                "depends(",
+                "authorized",
+                "permission",
+                "role",
+                "@login_required",
+                "@preauthorize",
+            ]
             return any(gp in pl for gp in good_patterns)
 
         # Environment variables

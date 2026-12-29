@@ -26,8 +26,14 @@ Respond ONLY with valid JSON:
 {
   "affected_files": [{"path": "...", "vulnerable_functions": ["..."], "line_ranges": ["10-25"]}],
   "api_endpoint_map": {"/api/...": {"handler": "...", "file": "...", "method": "..."}},
-  "dependency_analysis": [{"name": "...", "version": "...", "known_cves": [], "usage_in_code": "..."}],
-  "code_patterns": {"input_validation": "missing", "output_encoding": "present", "auth_checks": "missing"},
+  "dependency_analysis": [
+    {"name": "...", "version": "...", "known_cves": [], "usage_in_code": "..."}
+  ],
+  "code_patterns": {
+    "input_validation": "missing",
+    "output_encoding": "present",
+    "auth_checks": "missing"
+  },
   "coding_conventions": "...",
   "repair_context": "Summary of repair constraints and architecture context"
 }
@@ -49,7 +55,10 @@ class ContextIntelligenceAgent(BaseAgent):
                 "context_map": None,
                 "current_phase": "context_intelligence",
                 "workflow_log": self.log_action(
-                    state, "No root cause — skipping context analysis", status="SKIPPED", duration_ms=dur
+                    state,
+                    "No root cause — skipping context analysis",
+                    status="SKIPPED",
+                    duration_ms=dur,
                 ),
             }
 
@@ -71,12 +80,14 @@ class ContextIntelligenceAgent(BaseAgent):
                     if lang == "java"
                     else parse_python_source(code, fpath)
                 )
-                parsed_structures.append({
-                    "file": fpath,
-                    "functions": [f.name for f in ctx.functions],
-                    "imports": [i.name for i in ctx.imports],
-                    "endpoints": ctx.api_endpoints,
-                })
+                parsed_structures.append(
+                    {
+                        "file": fpath,
+                        "functions": [f.name for f in ctx.functions],
+                        "imports": [i.name for i in ctx.imports],
+                        "endpoints": ctx.api_endpoints,
+                    }
+                )
 
         # RAG lookup for verified patterns and rejected pitfalls
         threat = state.get("threat_report") or {}
@@ -84,7 +95,9 @@ class ContextIntelligenceAgent(BaseAgent):
         lang = str(state.get("language", "python"))
         rag_verified = knowledge_base.query_repair_patterns(cwe_id, lang, k=3)
         rag_rejected = knowledge_base.query_rejected_solutions(f"{cwe_id} {lang}", k=2)
-        related_incidents = knowledge_graph.discover_related_incidents(str(state.get("incident_id", "")))
+        related_incidents = knowledge_graph.discover_related_incidents(
+            str(state.get("incident_id", ""))
+        )
 
         messages = [
             SystemMessage(content=SYSTEM_PROMPT),
@@ -92,10 +105,14 @@ class ContextIntelligenceAgent(BaseAgent):
                 content=(
                     f"Root Cause:\n{json.dumps(root_cause, indent=2, default=str)}\n\n"
                     f"AST Structures:\n{json.dumps(parsed_structures, indent=2, default=str)}\n\n"
-                    f"RAG Reference Patterns (reference only):\n{json.dumps(rag_verified, indent=2, default=str)}\n\n"
-                    f"Previously Rejected Patterns to Avoid:\n{json.dumps(rag_rejected, indent=2, default=str)}\n\n"
-                    f"Related Graph Incidents:\n{json.dumps(related_incidents, indent=2, default=str)}\n\n"
-                    f"Source/Dependency Evidence:\n{json.dumps(source_evidence, indent=2, default=str)}"
+                    f"RAG Reference Patterns (reference only):\n"
+                    f"{json.dumps(rag_verified, indent=2, default=str)}\n\n"
+                    f"Previously Rejected Patterns to Avoid:\n"
+                    f"{json.dumps(rag_rejected, indent=2, default=str)}\n\n"
+                    f"Related Graph Incidents:\n"
+                    f"{json.dumps(related_incidents, indent=2, default=str)}\n\n"
+                    f"Source/Dependency Evidence:\n"
+                    f"{json.dumps(source_evidence, indent=2, default=str)}"
                 )
             ),
         ]

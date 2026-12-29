@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -20,7 +19,7 @@ from secureheal.orchestrator.state import SecureHealState
 SYSTEM_PROMPT = """\
 You are an incident and cybersecurity threat detection specialist within SecureHeal-AI.
 
-Analyze collected evidence (telemetry, logs, traces, API events, scan results) and return a JSON object:
+Analyze collected evidence (telemetry, logs, traces, API events, scan results) and return JSON:
 {
   "threat_type": "concise category or null if none",
   "cwe_id": "CWE-XXX or N/A",

@@ -15,8 +15,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("secureheal.parsers.treesitter")
 
@@ -24,12 +23,17 @@ logger = logging.getLogger("secureheal.parsers.treesitter")
 # Smart App Control popups for unsigned native wheels; Python uses stdlib ast
 # and Java uses pure-Python structural parsing by default.
 TREE_SITTER_AVAILABLE = False
-java_language = None
-Language = Node = Parser = None
+java_language: Any = None
+Language: Any = None
+Node: Any = None
+Parser: Any = None
 if os.getenv("SECUREHEAL_ENABLE_TREE_SITTER") == "1":
     try:
-        from tree_sitter import Language, Node, Parser  # type: ignore
-        from tree_sitter_javalanguage import language as java_language  # type: ignore
+        from tree_sitter import Language, Parser  # type: ignore[no-redef]
+        from tree_sitter_javalanguage import (  # type: ignore[import-not-found, no-redef]
+            language as java_language,
+        )
+
         TREE_SITTER_AVAILABLE = True
         logger.info("Tree-sitter with Java language support available")
     except (ImportError, OSError):
@@ -38,6 +42,7 @@ if os.getenv("SECUREHEAL_ENABLE_TREE_SITTER") == "1":
 
 class ParsedFunction:
     """Represents a parsed function/method with location and metadata."""
+
     def __init__(
         self,
         name: str,
@@ -57,11 +62,15 @@ class ParsedFunction:
         self.is_async = is_async
 
     def __repr__(self):
-        return f"ParsedFunction(name='{self.name}', file='{self.file_path}', lines={self.start_line}-{self.end_line})"
+        return (
+            f"ParsedFunction(name='{self.name}', file='{self.file_path}', "
+            f"lines={self.start_line}-{self.end_line})"
+        )
 
 
 class ParsedClass:
     """Represents a parsed class with location and metadata."""
+
     def __init__(
         self,
         name: str,
@@ -79,11 +88,15 @@ class ParsedClass:
         self.implements = implements or []
 
     def __repr__(self):
-        return f"ParsedClass(name='{self.name}', file='{self.file_path}', lines={self.start_line}-{self.end_line})"
+        return (
+            f"ParsedClass(name='{self.name}', file='{self.file_path}', "
+            f"lines={self.start_line}-{self.end_line})"
+        )
 
 
 class ParsedImport:
     """Represents an imported module or package."""
+
     def __init__(
         self,
         name: str,
@@ -103,6 +116,7 @@ class ParsedImport:
 
 class SourceCodeContext:
     """Container for all parsed structural information from a source file."""
+
     def __init__(
         self,
         file_path: str,
@@ -122,9 +136,9 @@ class SourceCodeContext:
         self.api_endpoints = api_endpoints or {}
 
 
-def get_parser() -> Optional[Parser]:
+def get_parser() -> Optional[Any]:
     """Get or create a Tree-sitter parser instance."""
-    if not TREE_SITTER_AVAILABLE:
+    if not TREE_SITTER_AVAILABLE or Parser is None:
         return None
     try:
         parser = Parser()
@@ -134,9 +148,9 @@ def get_parser() -> Optional[Parser]:
         return None
 
 
-def load_java_language() -> Optional[Language]:
+def load_java_language() -> Optional[Any]:
     """Load the Tree-sitter Java language module."""
-    if not TREE_SITTER_AVAILABLE or java_language is None:
+    if not TREE_SITTER_AVAILABLE or java_language is None or Language is None:
         return None
     try:
         return Language(java_language, "java")
@@ -145,17 +159,15 @@ def load_java_language() -> Optional[Language]:
         return None
 
 
-def load_python_language() -> Optional[Language]:
+def load_python_language() -> Optional[Any]:
     """Load the Tree-sitter Python language module."""
-    if not TREE_SITTER_AVAILABLE:
+    if not TREE_SITTER_AVAILABLE or Language is None:
         return None
     try:
-        # Build Python language from tree-sitter
         Language.build_library(
             "./build/my-languages.so",
             ["tree-sitter-python"],
         )
-        from tree_sitter import Language
         return Language("./build/my-languages.so", "python")
     except Exception as e:
         logger.warning("Failed to load Python language: %s", e)
@@ -178,7 +190,7 @@ def parse_python_source(
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 params = [a.arg for a in node.args.args]
-                ret = ast.unparse(node.returns) if getattr(node, "returns", None) else None
+                ret = ast.unparse(node.returns) if node.returns is not None else None
                 functions.append(
                     ParsedFunction(
                         name=node.name,
@@ -275,10 +287,7 @@ def parse_java_source(
         classes: list[ParsedClass] = []
         imports: list[ParsedImport] = []
 
-        # Collect all method names and locations
-        method_pattern = re.compile(r"public\s+(?:static\s+)?(?:\s+\w+(?:\s+<[^>]+>)?\s+)?(\w+)\s*\(([^)]*)\)\s*\{")
-
-        def walk_node(node: Node):
+        def walk_node(node: Any):
             if node is None:
                 return
 
@@ -304,14 +313,16 @@ def parse_java_source(
                             if param.type == "identifier":
                                 parameters.append(child_text(param))
 
-                methods.append(ParsedFunction(
-                    name=method_name or "unknown",
-                    file_path=file_path,
-                    start_line=start_line,
-                    end_line=end_line,
-                    parameters=parameters,
-                    is_async=False,
-                ))
+                methods.append(
+                    ParsedFunction(
+                        name=method_name or "unknown",
+                        file_path=file_path,
+                        start_line=start_line,
+                        end_line=end_line,
+                        parameters=parameters,
+                        is_async=False,
+                    )
+                )
 
             # Find class definitions
             elif node_type == "class_declaration":
@@ -376,7 +387,7 @@ def parse_java_source(
         return _fallback_java_parse(source_code, file_path)
 
 
-def child_text(node: Node) -> str:
+def child_text(node: Any) -> str:
     """Get text content from a Tree-sitter node."""
     try:
         return node.text.decode("utf-8") if node.text else ""
@@ -384,7 +395,7 @@ def child_text(node: Node) -> str:
         return ""
 
 
-def child_text_from_range(node: Node, start_row: int, end_row: int) -> str:
+def child_text_from_range(node: Any, start_row: int, end_row: int) -> str:
     """Extract text from a node within a row range."""
     try:
         # Tree-sitter rows are 0-indexed
@@ -428,7 +439,7 @@ def _extract_python_api_endpoints(source_code: str) -> Dict[str, dict]:
                 route = match.group(2) if len(match.groups()) >= 2 else match.group(1)
 
                 # Get the line number
-                line_match = source_code[:match.start()].count("\n") + 1
+                line_match = source_code[: match.start()].count("\n") + 1
 
                 endpoints[route] = {
                     "handler": route,
@@ -448,7 +459,7 @@ def _extract_java_api_endpoints(source_code: str) -> Dict[str, dict]:
 
     Looks for Spring MVC annotation patterns.
     """
-    endpoints: Dict[str, dict] = []
+    endpoints: list[dict[str, Any]] = []
 
     # Spring MVC annotations
     annotation_patterns = [
@@ -463,13 +474,15 @@ def _extract_java_api_endpoints(source_code: str) -> Dict[str, dict]:
                 route = match.group(2) if len(match.groups()) >= 2 else ""
 
                 # Get the line number
-                line_match = source_code[:match.start()].count("\n") + 1
+                line_match = source_code[: match.start()].count("\n") + 1
 
-                endpoints.append({
-                    "route": route if route else "<inline>",
-                    "method": method.upper(),
-                    "line": line_match,
-                })
+                endpoints.append(
+                    {
+                        "route": route if route else "<inline>",
+                        "method": method.upper(),
+                        "line": line_match,
+                    }
+                )
             except Exception:
                 continue
 
@@ -497,47 +510,50 @@ def _fallback_python_parse(
     imports: list[ParsedImport] = []
 
     # Extract function definitions
-    func_pattern = r'def\s+(\w+)\s*\(([^)]*)\)\s*->?\s*\w*'
+    func_pattern = r"def\s+(\w+)\s*\(([^)]*)\)\s*->?\s*\w*"
     for match in re.finditer(func_pattern, source_code):
         func_name = match.group(1)
         params_str = match.group(2)
         params = [p.strip() for p in params_str.split(",") if p.strip()]
-        line_num = source_code[:match.start()].count("\n") + 1
+        line_num = source_code[: match.start()].count("\n") + 1
 
-        functions.append(ParsedFunction(
-            name=func_name,
-            file_path=file_path,
-            start_line=line_num,
-            end_line=line_num,
-            parameters=params,
-        ))
+        functions.append(
+            ParsedFunction(
+                name=func_name,
+                file_path=file_path,
+                start_line=line_num,
+                end_line=line_num,
+                parameters=params,
+            )
+        )
 
     # Extract class definitions
-    class_pattern = r'class\s+(\w+)'
+    class_pattern = r"class\s+(\w+)"
     for match in re.finditer(class_pattern, source_code):
         class_name = match.group(1)
-        line_num = source_code[:match.start()].count("\n") + 1
+        line_num = source_code[: match.start()].count("\n") + 1
 
         # Find methods within this class (simple heuristic)
         methods: list[ParsedFunction] = []
         # Look for def statements after the class keyword
-        class_start = match.start()
         class_end = match.end()
         after_class = source_code[class_end:]
 
-        method_matches = re.finditer(r'def\s+(\w+)\s*\(', after_class)
+        method_matches = re.finditer(r"def\s+(\w+)\s*\(", after_class)
         for m2 in method_matches:
             m2_name = m2.group(1)
             # Adjust line number
             rel_pos = m2.start()
             actual_line = after_class[:rel_pos].count("\n") + line_num + 1
-            methods.append(ParsedFunction(
-                name=m2_name,
-                file_path=file_path,
-                start_line=actual_line,
-                end_line=actual_line,
-                parameters=[],
-            ))
+            methods.append(
+                ParsedFunction(
+                    name=m2_name,
+                    file_path=file_path,
+                    start_line=actual_line,
+                    end_line=actual_line,
+                    parameters=[],
+                )
+            )
 
         cls = ParsedClass(
             name=class_name,
@@ -549,16 +565,18 @@ def _fallback_python_parse(
         classes.append(cls)
 
     # Extract imports
-    import_pattern = r'^(?:from\s+(\S+)\s+import|import\s+(\S+))'
+    import_pattern = r"^(?:from\s+(\S+)\s+import|import\s+(\S+))"
     for match in re.finditer(import_pattern, source_code, re.MULTILINE):
         module = match.group(1) or match.group(2)
         # Skip built-ins and common standard library
         if module and module not in ("os", "sys", "json", "pickle", "base64", "math"):
-            line_num = source_code[:match.start()].count("\n") + 1
-            imports.append(ParsedImport(
-                name=module,
-                line=line_num,
-            ))
+            line_num = source_code[: match.start()].count("\n") + 1
+            imports.append(
+                ParsedImport(
+                    name=module,
+                    line=line_num,
+                )
+            )
 
     # Extract API endpoints
     api_endpoints = _extract_python_api_endpoints(source_code)
@@ -585,32 +603,36 @@ def _fallback_java_parse(
     imports: list[ParsedImport] = []
 
     # Extract method definitions
-    method_pattern = r'(?:public|private|protected)?\s*(?:static\s+)?(?:\s+\w+(?:\s+<[^>]+>)?\s+)?(\w+)\s*\([^)]*\)'
+    method_pattern = (
+        r"(?:public|private|protected)?\s*(?:static\s+)?"
+        r"(?:\s+\w+(?:\s+<[^>]+>)?\s+)?(\w+)\s*\([^)]*\)"
+    )
     for match in re.finditer(method_pattern, source_code):
         method_name = match.group(1)
-        line_num = source_code[:match.start()].count("\n") + 1
+        line_num = source_code[: match.start()].count("\n") + 1
 
-        methods.append(ParsedFunction(
-            name=method_name,
-            file_path=file_path,
-            start_line=line_num,
-            end_line=line_num,
-            parameters=[],
-        ))
+        methods.append(
+            ParsedFunction(
+                name=method_name,
+                file_path=file_path,
+                start_line=line_num,
+                end_line=line_num,
+                parameters=[],
+            )
+        )
 
     # Extract class definitions
-    class_pattern = r'class\s+(\w+)(?:\s+extends\s+\w+)?(?:\s+implements\s+[\w\s<>]+)?'
+    class_pattern = r"class\s+(\w+)(?:\s+extends\s+\w+)?(?:\s+implements\s+[\w\s<>]+)?"
     for match in re.finditer(class_pattern, source_code):
         class_name = match.group(1)
-        line_num = source_code[:match.start()].count("\n") + 1
+        line_num = source_code[: match.start()].count("\n") + 1
 
         # Find methods within this class range
-        class_start = match.start()
         class_end = match.end()
         after_class = source_code[class_end:]
 
         # Count methods in the class by looking for the next class or end
-        method_count = len(re.findall(r'(?:public|private|protected|\s)\s*\w+\s*\(', after_class))
+        method_count = len(re.findall(r"(?:public|private|protected|\s)\s*\w+\s*\(", after_class))
 
         cls = ParsedClass(
             name=class_name,
@@ -622,15 +644,17 @@ def _fallback_java_parse(
         classes.append(cls)
 
     # Extract imports
-    import_pattern = r'import\s+([^;]+);'
+    import_pattern = r"import\s+([^;]+);"
     for match in re.finditer(import_pattern, source_code):
         module = match.group(1).strip()
         if module and not module.startswith("java.") and not module.startswith("javax."):
-            line_num = source_code[:match.start()].count("\n") + 1
-            imports.append(ParsedImport(
-                name=module,
-                line=line_num,
-            ))
+            line_num = source_code[: match.start()].count("\n") + 1
+            imports.append(
+                ParsedImport(
+                    name=module,
+                    line=line_num,
+                )
+            )
 
     # Extract API endpoints
     api_endpoints = _extract_java_api_endpoints(source_code)

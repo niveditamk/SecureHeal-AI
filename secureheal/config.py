@@ -33,7 +33,9 @@ class Settings(BaseSettings):
     AI_MAX_RETRIES: int = 2
 
     # --- Database ---
-    DATABASE_URL: str = f"sqlite+aiosqlite:///{(PROJECT_ROOT / 'runtime_data' / 'secureheal.db').as_posix()}"
+    DATABASE_URL: str = (
+        f"sqlite+aiosqlite:///{(PROJECT_ROOT / 'runtime_data' / 'secureheal.db').as_posix()}"
+    )
     DATABASE_FALLBACK_SQLITE: bool = True
     SQLITE_FALLBACK_PATH: str = str(PROJECT_ROOT / "runtime_data" / "secureheal.db")
 
@@ -104,12 +106,8 @@ class Settings(BaseSettings):
 
     def ai_provider_status(self) -> dict[str, Any]:
         """Report configured AI providers without exposing secret values."""
-        has_google = bool(
-            self.GOOGLE_API_KEY and "your-google-api-key" not in self.GOOGLE_API_KEY
-        )
-        has_openai = bool(
-            self.OPENAI_API_KEY and "your-openai-key" not in self.OPENAI_API_KEY
-        )
+        has_google = bool(self.GOOGLE_API_KEY and "your-google-api-key" not in self.GOOGLE_API_KEY)
+        has_openai = bool(self.OPENAI_API_KEY and "your-openai-key" not in self.OPENAI_API_KEY)
         active_provider = None
         if has_google and self.MODEL_NAME.startswith("gemini"):
             active_provider = "google_gemini"

@@ -14,26 +14,11 @@ from secureheal.core.redaction import redact_data
 from secureheal.db.models import (
     AgentExecution,
     Application,
-    ApplicationEnvironment,
-    Approval,
-    ApprovalRequest,
     AuditLog,
-    Deployment,
-    DeveloperFeedback,
-    DigitalTwin,
     Evidence,
-    ExperimentRun,
     Incident,
-    KnowledgeMemory,
-    MonitoringMetric,
     Notification,
-    RecoveryHistory,
     RepairCandidate,
-    RollbackPoint,
-    RootCause,
-    User,
-    VerificationResult,
-    WorkflowExecution,
 )
 
 
@@ -135,7 +120,9 @@ class SecureHealRepository:
             count_stmt = count_stmt.where(*filters)
 
         total = (await self.session.execute(count_stmt)).scalar_one()
-        stmt = stmt.order_by(desc(Incident.created_at)).offset((page - 1) * page_size).limit(page_size)
+        stmt = (
+            stmt.order_by(desc(Incident.created_at)).offset((page - 1) * page_size).limit(page_size)
+        )
         rows = list((await self.session.execute(stmt)).scalars().all())
         return rows, int(total)
 
@@ -296,7 +283,9 @@ class SecureHealRepository:
             stmt = stmt.where(*filters)
             count_stmt = count_stmt.where(*filters)
         total = (await self.session.execute(count_stmt)).scalar_one()
-        stmt = stmt.order_by(desc(AuditLog.created_at)).offset((page - 1) * page_size).limit(page_size)
+        stmt = (
+            stmt.order_by(desc(AuditLog.created_at)).offset((page - 1) * page_size).limit(page_size)
+        )
         rows = list((await self.session.execute(stmt)).scalars().all())
         return rows, int(total)
 
@@ -306,6 +295,10 @@ class SecureHealRepository:
 
     async def get_application(self, app_id: str) -> Application | None:
         stmt = select(Application).where(
-            or_(Application.id == app_id, Application.local_project_id == app_id, Application.name == app_id)
+            or_(
+                Application.id == app_id,
+                Application.local_project_id == app_id,
+                Application.name == app_id,
+            )
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()

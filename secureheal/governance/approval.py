@@ -23,11 +23,13 @@ class ApprovalGateway:
         best_idx = 0
         best_score = -1
         for i, result in enumerate(verification_results):
-            score = sum([
-                result.get("functional_pass", False),
-                result.get("security_pass", False),
-                result.get("regression_pass", False),
-            ])
+            score = sum(
+                [
+                    result.get("functional_pass", False),
+                    result.get("security_pass", False),
+                    result.get("regression_pass", False),
+                ]
+            )
             if score > best_score:
                 best_score = score
                 best_idx = i
@@ -77,7 +79,8 @@ class ApprovalGateway:
             ],
             "steps": [
                 "1. Halt traffic to the patched service (set weight to 0 in load balancer)",
-                "2. Revert the code change using git revert or re-deploy the previous container image",
+                "2. Revert the code change using git revert or "
+                "re-deploy the previous container image",
                 "3. Run smoke tests against the reverted service",
                 "4. Restore traffic gradually (canary → partial → full)",
                 "5. Verify all monitoring dashboards show nominal metrics",
@@ -111,7 +114,8 @@ class ApprovalGateway:
             }
         else:
             failed = [
-                k for r in verification_results
+                k
+                for r in verification_results
                 for k in ("functional", "security", "regression")
                 if not r.get(f"{k}_pass", True)
             ]

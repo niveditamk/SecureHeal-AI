@@ -10,10 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+import secureheal.db.session as db_session
 from secureheal.auth.seed import seed_default_users_and_models
 from secureheal.config import settings
 from secureheal.core.logging_config import configure_logging
-import secureheal.db.session as db_session
 from secureheal.db.session import check_db_health, dispose_db, init_db
 from secureheal.knowledge.retrieval import knowledge_base
 from secureheal.monitoring.service import monitoring_manager, seed_default_applications
@@ -88,7 +88,9 @@ async def ready():
 @app.get("/metrics", tags=["observability"])
 async def prometheus_metrics():
     """Expose Prometheus runtime metrics."""
-    return PlainTextResponse(content=generate_latest().decode("utf-8"), media_type=CONTENT_TYPE_LATEST)
+    return PlainTextResponse(
+        content=generate_latest().decode("utf-8"), media_type=CONTENT_TYPE_LATEST
+    )
 
 
 from secureheal.api.routes import router as api_router  # noqa: E402

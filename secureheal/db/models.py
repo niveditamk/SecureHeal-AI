@@ -10,13 +10,13 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     Float,
     ForeignKey,
     Index,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -52,10 +52,14 @@ class User(Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     reset_token_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    reset_token_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reset_token_expires: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
 
     approvals: Mapped[list[Approval]] = relationship(back_populates="reviewer")
     feedback_items: Mapped[list[DeveloperFeedback]] = relationship(back_populates="user")
@@ -77,13 +81,19 @@ class Application(Base):
     source_path: Mapped[str] = mapped_column(String(500), nullable=False)
     environment: Mapped[str] = mapped_column(String(50), nullable=False, default="local_demo")
     current_version: Mapped[str] = mapped_column(String(50), nullable=False, default="1.0.0")
-    health_check_url: Mapped[str] = mapped_column(String(500), nullable=False, default="http://127.0.0.1:8080/health")
+    health_check_url: Mapped[str] = mapped_column(
+        String(500), nullable=False, default="http://127.0.0.1:8080/health"
+    )
     health_check_config: Mapped[dict] = mapped_column(JSON, default=dict)
     monitoring_config: Mapped[dict] = mapped_column(JSON, default=dict)
-    status: Mapped[str] = mapped_column(String(40), nullable=False, default="registered", index=True)
+    status: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="registered", index=True
+    )
     is_monitoring: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
 
     environments: Mapped[list[ApplicationEnvironment]] = relationship(
         back_populates="application", cascade="all, delete-orphan"
@@ -100,14 +110,16 @@ class ApplicationEnvironment(Base):
     """Runtime environment details for a registered application."""
 
     __tablename__ = "application_environments"
-    __table_args__ = (
-        UniqueConstraint("application_id", "name", name="uq_app_env_name"),
-    )
+    __table_args__ = (UniqueConstraint("application_id", "name", name="uq_app_env_name"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True)
+    application_id: Mapped[str] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
-    base_url: Mapped[str] = mapped_column(String(500), nullable=False, default="http://127.0.0.1:8080")
+    base_url: Mapped[str] = mapped_column(
+        String(500), nullable=False, default="http://127.0.0.1:8080"
+    )
     port: Mapped[int] = mapped_column(Integer, nullable=False, default=8080)
     start_command: Mapped[str] = mapped_column(Text, default="")
     working_dir: Mapped[str] = mapped_column(String(500), default="")
@@ -123,13 +135,13 @@ class Incident(Base):
     """Security or reliability incident under investigation."""
 
     __tablename__ = "incidents"
-    __table_args__ = (
-        Index("ix_incidents_status_severity", "status", "severity"),
-    )
+    __table_args__ = (Index("ix_incidents_status_severity", "status", "severity"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
     incident_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    application_id: Mapped[str | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), nullable=True, index=True)
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     service_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     language: Mapped[str] = mapped_column(String(30), nullable=False, default="python")
     classification: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
@@ -140,21 +152,45 @@ class Incident(Base):
     dedup_key: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     application_version: Mapped[str] = mapped_column(String(50), default="1.0.0")
     xai_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     application: Mapped[Application | None] = relationship(back_populates="incidents")
-    evidence_items: Mapped[list[Evidence]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    agent_executions: Mapped[list[AgentExecution]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    root_causes: Mapped[list[RootCause]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    repair_candidates: Mapped[list[RepairCandidate]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    verification_results: Mapped[list[VerificationResult]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    approval_requests: Mapped[list[ApprovalRequest]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    deployments: Mapped[list[Deployment]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    workflow_executions: Mapped[list[WorkflowExecution]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    recovery_events: Mapped[list[RecoveryHistory]] = relationship(back_populates="incident", cascade="all, delete-orphan")
-    feedback_items: Mapped[list[DeveloperFeedback]] = relationship(back_populates="incident", cascade="all, delete-orphan")
+    evidence_items: Mapped[list[Evidence]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    agent_executions: Mapped[list[AgentExecution]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    root_causes: Mapped[list[RootCause]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    repair_candidates: Mapped[list[RepairCandidate]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    verification_results: Mapped[list[VerificationResult]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    approval_requests: Mapped[list[ApprovalRequest]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    deployments: Mapped[list[Deployment]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    workflow_executions: Mapped[list[WorkflowExecution]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    recovery_events: Mapped[list[RecoveryHistory]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    feedback_items: Mapped[list[DeveloperFeedback]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
 
 
 # 05. evidence
@@ -164,13 +200,17 @@ class Evidence(Base):
     __tablename__ = "evidence"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     source: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     evidence_type: Mapped[str] = mapped_column(String(100), nullable=False)
     severity: Mapped[str] = mapped_column(String(30), default="info")
     content: Mapped[dict] = mapped_column(JSON, nullable=False)
     redacted: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
 
     incident: Mapped[Incident] = relationship(back_populates="evidence_items")
 
@@ -182,8 +222,12 @@ class AgentExecution(Base):
     __tablename__ = "agent_executions"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    workflow_execution_id: Mapped[str | None] = mapped_column(ForeignKey("workflow_executions.id", ondelete="SET NULL"), nullable=True, index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    workflow_execution_id: Mapped[str | None] = mapped_column(
+        ForeignKey("workflow_executions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     agent_name: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     role: Mapped[str] = mapped_column(String(120), nullable=False)
     status: Mapped[str] = mapped_column(String(40), nullable=False, default="pending", index=True)
@@ -207,7 +251,9 @@ class RootCause(Base):
     __tablename__ = "root_causes"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     hypothesis: Mapped[str] = mapped_column(Text, nullable=False)
     causal_chain: Mapped[list] = mapped_column(JSON, default=list)
     affected_component: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -228,8 +274,12 @@ class Dependency(Base):
     __tablename__ = "dependencies"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    application_id: Mapped[str | None] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=True, index=True)
-    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=True, index=True)
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    incident_id: Mapped[str | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
     version: Mapped[str] = mapped_column(String(80), default="unspecified")
     ecosystem: Mapped[str] = mapped_column(String(40), default="python")
@@ -249,7 +299,9 @@ class RepairCandidate(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
     candidate_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     application_version: Mapped[str] = mapped_column(String(50), default="1.0.0")
     affected_files: Mapped[list] = mapped_column(JSON, default=list)
     file_path: Mapped[str] = mapped_column(String(500), nullable=False)
@@ -285,9 +337,15 @@ class VerificationResult(Base):
     __tablename__ = "verification_results"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    candidate_id: Mapped[str] = mapped_column(ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    twin_id: Mapped[str | None] = mapped_column(ForeignKey("digital_twins.id", ondelete="SET NULL"), nullable=True)
+    candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    twin_id: Mapped[str | None] = mapped_column(
+        ForeignKey("digital_twins.id", ondelete="SET NULL"), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING", index=True)
     functional_pass: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     security_pass: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -323,9 +381,15 @@ class DigitalTwin(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
     twin_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    application_id: Mapped[str | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), nullable=True)
-    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True)
-    candidate_id: Mapped[str | None] = mapped_column(ForeignKey("repair_candidates.id", ondelete="SET NULL"), nullable=True)
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), nullable=True
+    )
+    incident_id: Mapped[str | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    candidate_id: Mapped[str | None] = mapped_column(
+        ForeignKey("repair_candidates.id", ondelete="SET NULL"), nullable=True
+    )
     isolation_mode: Mapped[str] = mapped_column(String(50), default="isolated_test_replica")
     container_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     workspace_path: Mapped[str] = mapped_column(String(500), default="")
@@ -352,8 +416,12 @@ class ApprovalRequest(Base):
     __tablename__ = "approval_requests"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    candidate_id: Mapped[str] = mapped_column(ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     application_version: Mapped[str] = mapped_column(String(50), nullable=False)
     candidate_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     risk_level: Mapped[str] = mapped_column(String(30), nullable=False, default="UNKNOWN")
@@ -367,7 +435,9 @@ class ApprovalRequest(Base):
 
     incident: Mapped[Incident] = relationship(back_populates="approval_requests")
     candidate: Mapped[RepairCandidate] = relationship(back_populates="approval_requests")
-    approvals: Mapped[list[Approval]] = relationship(back_populates="approval_request", cascade="all, delete-orphan")
+    approvals: Mapped[list[Approval]] = relationship(
+        back_populates="approval_request", cascade="all, delete-orphan"
+    )
 
 
 # 13. approvals
@@ -377,10 +447,18 @@ class Approval(Base):
     __tablename__ = "approvals"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    approval_request_id: Mapped[str] = mapped_column(ForeignKey("approval_requests.id", ondelete="CASCADE"), nullable=False, index=True)
-    candidate_id: Mapped[str] = mapped_column(ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    reviewer_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approval_request_id: Mapped[str] = mapped_column(
+        ForeignKey("approval_requests.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    reviewer_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     reviewer_username: Mapped[str] = mapped_column(String(100), nullable=False)
     decision: Mapped[str] = mapped_column(String(40), nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="")
@@ -399,11 +477,21 @@ class Deployment(Base):
     __tablename__ = "deployments"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    candidate_id: Mapped[str] = mapped_column(ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True)
-    approval_id: Mapped[str | None] = mapped_column(ForeignKey("approvals.id", ondelete="SET NULL"), nullable=True)
-    application_id: Mapped[str | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), nullable=True)
-    rollback_point_id: Mapped[str | None] = mapped_column(ForeignKey("rollback_points.id", ondelete="SET NULL"), nullable=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("repair_candidates.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    approval_id: Mapped[str | None] = mapped_column(
+        ForeignKey("approvals.id", ondelete="SET NULL"), nullable=True
+    )
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), nullable=True
+    )
+    rollback_point_id: Mapped[str | None] = mapped_column(
+        ForeignKey("rollback_points.id", ondelete="SET NULL"), nullable=True
+    )
     target_workspace: Mapped[str] = mapped_column(String(500), nullable=False)
     previous_version: Mapped[str] = mapped_column(String(50), default="1.0.0")
     deployed_version: Mapped[str] = mapped_column(String(50), default="1.0.1")
@@ -424,8 +512,12 @@ class RollbackPoint(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
     rollback_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    application_id: Mapped[str | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), nullable=True)
-    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True)
+    application_id: Mapped[str | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), nullable=True
+    )
+    incident_id: Mapped[str | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     deployment_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     service_name: Mapped[str] = mapped_column(String(255), nullable=False)
     candidate_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
@@ -444,9 +536,15 @@ class RecoveryHistory(Base):
     __tablename__ = "recovery_history"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    deployment_id: Mapped[str | None] = mapped_column(ForeignKey("deployments.id", ondelete="SET NULL"), nullable=True)
-    rollback_point_id: Mapped[str | None] = mapped_column(ForeignKey("rollback_points.id", ondelete="SET NULL"), nullable=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    deployment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), nullable=True
+    )
+    rollback_point_id: Mapped[str | None] = mapped_column(
+        ForeignKey("rollback_points.id", ondelete="SET NULL"), nullable=True
+    )
     action_type: Mapped[str] = mapped_column(String(50), nullable=False)
     trigger_reason: Mapped[str] = mapped_column(Text, default="")
     success: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -479,7 +577,9 @@ class KnowledgeMemory(Base):
     source_incident_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
 
 
 # 18. developer_feedback
@@ -489,9 +589,15 @@ class DeveloperFeedback(Base):
     __tablename__ = "developer_feedback"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
-    candidate_id: Mapped[str | None] = mapped_column(ForeignKey("repair_candidates.id", ondelete="SET NULL"), nullable=True)
-    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    candidate_id: Mapped[str | None] = mapped_column(
+        ForeignKey("repair_candidates.id", ondelete="SET NULL"), nullable=True
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     username: Mapped[str] = mapped_column(String(100), nullable=False)
     feedback_type: Mapped[str] = mapped_column(String(50), nullable=False, default="comment")
     comment: Mapped[str] = mapped_column(Text, nullable=False)
@@ -518,7 +624,9 @@ class AuditLog(Base):
     incident_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     ip_address: Mapped[str] = mapped_column(String(64), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
 
 
 # 20. evaluation_metrics
@@ -528,7 +636,9 @@ class EvaluationMetric(Base):
     __tablename__ = "evaluation_metrics"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    experiment_run_id: Mapped[str | None] = mapped_column(ForeignKey("experiment_runs.id", ondelete="CASCADE"), nullable=True, index=True)
+    experiment_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("experiment_runs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     incident_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     metric_name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     metric_value: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -547,7 +657,9 @@ class WorkflowExecution(Base):
     __tablename__ = "workflow_executions"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     thread_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     current_node: Mapped[str] = mapped_column(String(80), default="init")
     status: Mapped[str] = mapped_column(String(40), default="running", index=True)
@@ -555,7 +667,9 @@ class WorkflowExecution(Base):
     checkpoint_state: Mapped[dict] = mapped_column(JSON, default=dict)
     workflow_log: Mapped[list] = mapped_column(JSON, default=list)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     incident: Mapped[Incident] = relationship(back_populates="workflow_executions")
@@ -568,14 +682,18 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     incident_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     severity: Mapped[str] = mapped_column(String(30), default="info")
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(60), default="system")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
 
     user: Mapped[User | None] = relationship(back_populates="notifications")
 
@@ -631,7 +749,9 @@ class MonitoringMetric(Base):
     __tablename__ = "monitoring_metrics"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
-    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True)
+    application_id: Mapped[str] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     cpu_percent: Mapped[float] = mapped_column(Float, default=0.0)
     memory_mb: Mapped[float] = mapped_column(Float, default=0.0)
     memory_percent: Mapped[float] = mapped_column(Float, default=0.0)
@@ -642,7 +762,9 @@ class MonitoringMetric(Base):
     db_connected: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="healthy")
     details: Mapped[dict] = mapped_column(JSON, default=dict)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
 
     application: Mapped[Application] = relationship(back_populates="monitoring_metrics")
 
@@ -651,4 +773,3 @@ class MonitoringMetric(Base):
 RootCauseHypothesis = RootCause
 CandidatePatch = RepairCandidate
 ApprovalRecord = Approval
-

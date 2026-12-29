@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 
 from secureheal.evidence.models import TelemetryData
 
@@ -72,19 +71,29 @@ class TelemetryProcessor:
             # Focus on warning+ and security-related entries
             if severity in ("WARN", "ERROR", "FATAL") or any(
                 kw in body.lower()
-                for kw in ("auth", "denied", "injection", "error", "exception", "forbidden", "unauthorized")
+                for kw in (
+                    "auth",
+                    "denied",
+                    "injection",
+                    "error",
+                    "exception",
+                    "forbidden",
+                    "unauthorized",
+                )
             ):
-                parsed_logs.append({
-                    "timestamp": record.get("timeUnixNano", 0),
-                    "severity": severity,
-                    "body": body,
-                    "trace_id": record.get("traceId", ""),
-                    "span_id": record.get("spanId", ""),
-                    "attributes": {
-                        attr.get("key", ""): self._extract_attr_value(attr.get("value", {}))
-                        for attr in record.get("attributes", [])
-                    },
-                })
+                parsed_logs.append(
+                    {
+                        "timestamp": record.get("timeUnixNano", 0),
+                        "severity": severity,
+                        "body": body,
+                        "trace_id": record.get("traceId", ""),
+                        "span_id": record.get("spanId", ""),
+                        "attributes": {
+                            attr.get("key", ""): self._extract_attr_value(attr.get("value", {}))
+                            for attr in record.get("attributes", [])
+                        },
+                    }
+                )
 
         logger.info("Parsed %d security-relevant log entries", len(parsed_logs))
         return parsed_logs
@@ -105,20 +114,26 @@ class TelemetryProcessor:
                 key = f"{http_method} {http_route or http_url}"
                 if key not in endpoint_map:
                     endpoint_map[key] = []
-                endpoint_map[key].append({
-                    "trace_id": span["trace_id"],
-                    "span_id": span["span_id"],
-                    "duration_ms": span["duration_ms"],
-                    "has_error": span["has_error"],
-                    "status": span["status"],
-                })
+                endpoint_map[key].append(
+                    {
+                        "trace_id": span["trace_id"],
+                        "span_id": span["span_id"],
+                        "duration_ms": span["duration_ms"],
+                        "has_error": span["has_error"],
+                        "status": span["status"],
+                    }
+                )
 
         return endpoint_map
 
     def extract_anomalies(self, telemetry: TelemetryData) -> list[dict]:
         """Find unusual patterns: high error rates, latency spikes, auth failures."""
         anomalies: list[dict] = []
-        if telemetry.traces and isinstance(telemetry.traces[0], dict) and "resourceSpans" in telemetry.traces[0]:
+        if (
+            telemetry.traces
+            and isinstance(telemetry.traces[0], dict)
+            and "resourceSpans" in telemetry.traces[0]
+        ):
             traces = self.parse_otel_traces(telemetry.traces[0])
         else:
             traces = list(telemetry.traces)
@@ -126,23 +141,31 @@ class TelemetryProcessor:
         # Detect error rate spikes
         error_spans = [s for s in traces if s.get("has_error") or s.get("status") == "ERROR"]
         if traces and len(error_spans) / len(traces) > 0.1:
-            anomalies.append({
-                "type": "high_error_rate",
-                "details": f"{len(error_spans)}/{len(traces)} spans have errors ({len(error_spans)/len(traces)*100:.1f}%)",
-                "severity": "high",
-            })
+            anomalies.append(
+                {
+                    "type": "high_error_rate",
+                    "details": (
+                        f"{len(error_spans)}/{len(traces)} spans have errors "
+                        f"({len(error_spans) / len(traces) * 100:.1f}%)"
+                    ),
+                    "severity": "high",
+                }
+            )
 
         # Detect auth failures in logs
         auth_failures = [
-            log for log in telemetry.logs
+            log
+            for log in telemetry.logs
             if any(kw in str(log).lower() for kw in ("auth", "denied", "forbidden", "unauthorized"))
         ]
         if len(auth_failures) > 5:
-            anomalies.append({
-                "type": "auth_failure_spike",
-                "details": f"{len(auth_failures)} authentication failures detected",
-                "severity": "critical",
-            })
+            anomalies.append(
+                {
+                    "type": "auth_failure_spike",
+                    "details": f"{len(auth_failures)} authentication failures detected",
+                    "severity": "critical",
+                }
+            )
 
         return anomalies
 

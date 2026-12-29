@@ -12,7 +12,7 @@ import json
 import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -21,6 +21,7 @@ logger = logging.getLogger("secureheal.scanners.semgrep")
 
 class SemgrepResult(BaseModel):
     """Parsed Semgrep finding."""
+
     rule_id: str = Field(description="Semgrep check ID or rule ID")
     message: str = Field(description="Human-readable finding description")
     severity: str = Field(description="Semgrep severity level")

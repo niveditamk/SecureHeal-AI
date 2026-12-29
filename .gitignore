@@ -1,7 +1,7 @@
 # Environment & Secrets
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
 *.key
 *.pem
 *.pfx
@@ -24,8 +24,10 @@ __pycache__/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+*.tsbuildinfo
 dist/
 build/
+*.tsbuildinfo
 
 # Testing & Coverage
 .pytest_cache/
@@ -47,9 +49,11 @@ generated_patches/
 .secureheal/
 SecureHeal-AI-Complete-Source.zip
 
-# Binaries
+# Binaries & Archives
 *.exe
 *.dll
+*.pyd
+*.zip
 
 # IDE / OS (keep .vscode/ safe config tracked)
 .idea/

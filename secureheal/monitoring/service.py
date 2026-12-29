@@ -20,6 +20,7 @@ import httpx
 import psutil
 from sqlalchemy import select
 
+import secureheal.db.session as db_session
 from secureheal.config import PROJECT_ROOT, settings
 from secureheal.core.events import event_bus
 from secureheal.core.redaction import redact_data
@@ -27,11 +28,9 @@ from secureheal.db.models import (
     Application,
     ApplicationEnvironment,
     Evidence,
-    Incident,
     MonitoringMetric,
 )
 from secureheal.db.repository import SecureHealRepository
-import secureheal.db.session as db_session
 
 logger = logging.getLogger("secureheal.monitoring")
 
@@ -53,7 +52,10 @@ async def seed_default_applications() -> None:
         if not existing:
             app_py = Application(
                 name="python-fastapi-target",
-                description="Authorized local FastAPI demonstration service with controlled synthetic CWE and reliability scenarios.",
+                description=(
+                    "Authorized local FastAPI demonstration service with controlled "
+                    "synthetic CWE and reliability scenarios."
+                ),
                 language="python",
                 framework="fastapi",
                 local_project_id="python-fastapi-demo",
@@ -62,7 +64,10 @@ async def seed_default_applications() -> None:
                 current_version="1.0.0",
                 health_check_url=f"http://127.0.0.1:{settings.DEMO_APP_PORT}/health",
                 health_check_config={"timeout_seconds": 3.0, "expected_status": 200},
-                monitoring_config={"interval_seconds": settings.MONITORING_INTERVAL_SECONDS, "auto_incident": True},
+                monitoring_config={
+                    "interval_seconds": settings.MONITORING_INTERVAL_SECONDS,
+                    "auto_incident": True,
+                },
                 status="registered",
                 is_monitoring=True,
             )
@@ -74,7 +79,10 @@ async def seed_default_applications() -> None:
                     name="local_demo",
                     base_url=f"http://127.0.0.1:{settings.DEMO_APP_PORT}",
                     port=settings.DEMO_APP_PORT,
-                    start_command=f"python -m uvicorn target_services.python_fastapi.app.main:app --host 127.0.0.1 --port {settings.DEMO_APP_PORT}",
+                    start_command=(
+                        "python -m uvicorn target_services.python_fastapi.app.main:app "
+                        f"--host 127.0.0.1 --port {settings.DEMO_APP_PORT}"
+                    ),
                     working_dir=str(PROJECT_ROOT),
                     status="configured",
                 )
@@ -118,7 +126,13 @@ class MonitoringManager:
         self._running = True
         async with db_session.async_session_factory() as session:
             apps = list(
-                (await session.execute(select(Application).where(Application.is_monitoring.is_(True)))).scalars().all()
+                (
+                    await session.execute(
+                        select(Application).where(Application.is_monitoring.is_(True))
+                    )
+                )
+                .scalars()
+                .all()
             )
         for app in apps:
             await self.start_monitoring(app.id)
@@ -162,7 +176,11 @@ class MonitoringManager:
                     app = await session.get(Application, application_id)
                     if not app or not app.is_monitoring:
                         break
-                    interval = int(app.monitoring_config.get("interval_seconds", settings.MONITORING_INTERVAL_SECONDS))
+                    interval = int(
+                        app.monitoring_config.get(
+                            "interval_seconds", settings.MONITORING_INTERVAL_SECONDS
+                        )
+                    )
                 await self.collect_once(application_id)
             except asyncio.CancelledError:
                 break
@@ -214,8 +232,15 @@ class MonitoringManager:
                     if health_resp.status_code >= 500 or health_json.get("status") == "unhealthy":
                         status = "unhealthy"
                         db_connected = bool(health_json.get("db_connected", False))
-                        failure_reason = health_json.get("error") or f"Health check returned HTTP {health_resp.status_code}"
-                        classification = "database_connection_failure" if not db_connected else "application_failure"
+                        failure_reason = (
+                            health_json.get("error")
+                            or f"Health check returned HTTP {health_resp.status_code}"
+                        )
+                        classification = (
+                            "database_connection_failure"
+                            if not db_connected
+                            else "application_failure"
+                        )
                     elif response_time_ms > settings.LATENCY_ALERT_THRESHOLD_MS:
                         status = "degraded"
                         failure_reason = f"High response latency: {response_time_ms} ms"
@@ -229,9 +254,16 @@ class MonitoringManager:
                             exception_count = int(m_data.get("exception_count", 0))
                             error_rate = float(m_data.get("error_rate", 0.0))
                             probe_details["active_fault"] = m_data.get("active_fault")
-                            if error_rate > settings.ERROR_RATE_ALERT_THRESHOLD and exception_count >= 2:
+                            if (
+                                error_rate > settings.ERROR_RATE_ALERT_THRESHOLD
+                                and exception_count >= 2
+                            ):
                                 status = "degraded" if status == "healthy" else status
-                                failure_reason = failure_reason or f"Elevated error rate: {error_rate:.1%} ({exception_count} exceptions)"
+                                failure_reason = (
+                                    failure_reason
+                                    or f"Elevated error rate: {error_rate:.1%} "
+                                    f"({exception_count} exceptions)"
+                                )
                                 classification = m_data.get("active_fault") or "exception_spike"
                     except Exception:
                         pass
@@ -244,9 +276,15 @@ class MonitoringManager:
                 classification = "startup_failure"
                 probe_details["error"] = str(exc)
 
-            if cpu_percent > settings.CPU_ALERT_THRESHOLD or memory_percent > settings.MEMORY_ALERT_THRESHOLD:
+            if (
+                cpu_percent > settings.CPU_ALERT_THRESHOLD
+                or memory_percent > settings.MEMORY_ALERT_THRESHOLD
+            ):
                 status = "degraded" if status == "healthy" else status
-                failure_reason = failure_reason or f"Resource exhaustion (CPU {cpu_percent}%, RAM {memory_percent}%)"
+                failure_reason = (
+                    failure_reason
+                    or f"Resource exhaustion (CPU {cpu_percent}%, RAM {memory_percent}%)"
+                )
                 classification = "resource_exhaustion"
 
             metric = MonitoringMetric(
@@ -309,7 +347,13 @@ class MonitoringManager:
                         source="api_event",
                         evidence_type="monitoring_alert",
                         severity=inc.severity,
-                        content=redact_data({"failure_reason": failure_reason, "telemetry": payload, "probe": probe_details}),
+                        content=redact_data(
+                            {
+                                "failure_reason": failure_reason,
+                                "telemetry": payload,
+                                "probe": probe_details,
+                            }
+                        ),
                         redacted=True,
                     )
                     session.add(ev)
@@ -322,7 +366,13 @@ class MonitoringManager:
                     )
                     event_bus.publish(
                         "incident.created",
-                        {"incident_id": inc.id, "incident_code": code, "service_name": app.name, "classification": classification, "severity": inc.severity},
+                        {
+                            "incident_id": inc.id,
+                            "incident_code": code,
+                            "service_name": app.name,
+                            "classification": classification,
+                            "severity": inc.severity,
+                        },
                         dedup_key=f"inc:{dedup_key}",
                     )
                     created_incident_code = code

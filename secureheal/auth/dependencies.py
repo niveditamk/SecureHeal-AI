@@ -48,7 +48,9 @@ async def get_current_user(
 
     user_id = payload.get("sub")
     if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
+        )
 
     stmt = select(User).where(User.id == user_id)
     user = (await session.execute(stmt)).scalar_one_or_none()
@@ -67,7 +69,10 @@ def require_roles(*allowed_roles: str) -> Callable:
         if current_user.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{current_user.role}' is not authorized for this action. Required: {', '.join(allowed_roles)}",
+                detail=(
+                    f"Role '{current_user.role}' is not authorized for this action. "
+                    f"Required: {', '.join(allowed_roles)}"
+                ),
             )
         return current_user
 
