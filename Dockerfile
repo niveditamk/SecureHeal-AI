@@ -2,7 +2,8 @@
 FROM python:3.11-slim AS builder
 
 WORKDIR /build
-COPY pyproject.toml .
+COPY pyproject.toml README.md ./
+COPY secureheal/ ./secureheal/
 RUN pip install --no-cache-dir --prefix=/install .
 
 # --- Stage 2: Runtime ---
