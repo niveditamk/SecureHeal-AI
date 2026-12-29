@@ -1,0 +1,237 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SecureHeal: System Check",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/CHECK-STATUS.ps1"],
+      "presentation": { "panel": "dedicated", "group": "01 - SYSTEM CHECK", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Start Database",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "Write-Host ('[' + (Get-Date -Format 'HH:mm:ss') + '] Running Alembic database migrations...'); & '${workspaceFolder}/.venv/Scripts/python.exe' -m alembic upgrade head; Write-Host '[DB] Database ready.'"
+      ],
+      "presentation": { "panel": "dedicated", "group": "02 - DATABASE", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Start Backend",
+      "type": "shell",
+      "isBackground": true,
+      "dependsOn": ["SecureHeal: Start Database"],
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) { Write-Host '[Backend] Port 8000 already active.'; while ($true) { Start-Sleep 30 } } else { & '${workspaceFolder}/.venv/Scripts/python.exe' -m uvicorn secureheal.main:app --reload --host 127.0.0.1 --port 8000 }"
+      ],
+      "presentation": { "panel": "dedicated", "group": "03 - BACKEND API", "reveal": "always" },
+      "problemMatcher": {
+        "owner": "uvicorn",
+        "pattern": { "regexp": "^(INFO|ERROR):\\s+(.*)$", "message": 2 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "SecureHeal-AI starting up|Uvicorn running|Port 8000 already active",
+          "endsPattern": "Application startup complete|SecureHeal-AI ready|Port 8000 already active"
+        }
+      }
+    },
+    {
+      "label": "SecureHeal: Start Frontend",
+      "type": "shell",
+      "isBackground": true,
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "if (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue) { Write-Host '[Frontend] Port 5173 already active.'; Start-Process 'http://127.0.0.1:5173'; while ($true) { Start-Sleep 30 } } else { Set-Location '${workspaceFolder}/frontend'; Start-Job { Start-Sleep 4; Start-Process 'http://127.0.0.1:5173' } | Out-Null; npm run dev }"
+      ],
+      "presentation": { "panel": "dedicated", "group": "04 - FRONTEND", "reveal": "always" },
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^(.*)$", "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE|Port 5173 already active",
+          "endsPattern": "Local:|Port 5173 already active"
+        }
+      }
+    },
+    {
+      "label": "SecureHeal: Agent Live Logs",
+      "type": "shell",
+      "isBackground": true,
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "& '${workspaceFolder}/.venv/Scripts/python.exe' -m secureheal.cli logs --component agents --follow"
+      ],
+      "presentation": { "panel": "dedicated", "group": "05 - AI AGENTS", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Start Demo Application",
+      "type": "shell",
+      "isBackground": true,
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue) { Write-Host '[DemoApp] Port 8080 already active.'; while ($true) { Start-Sleep 30 } } else { & '${workspaceFolder}/.venv/Scripts/python.exe' -m uvicorn target_services.python_fastapi.app.main:app --reload --host 127.0.0.1 --port 8080 }"
+      ],
+      "presentation": { "panel": "dedicated", "group": "06 - DEMO APPLICATION", "reveal": "always" },
+      "problemMatcher": {
+        "owner": "demoapp",
+        "pattern": { "regexp": "^(.*)$", "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Uvicorn running|Port 8080 already active",
+          "endsPattern": "Application startup complete|Port 8080 already active"
+        }
+      }
+    },
+    {
+      "label": "SecureHeal: Live Monitoring",
+      "type": "shell",
+      "isBackground": true,
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "& '${workspaceFolder}/.venv/Scripts/python.exe' -m secureheal.cli monitor --follow"
+      ],
+      "presentation": { "panel": "dedicated", "group": "07 - LIVE MONITORING", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Digital Twin Status",
+      "type": "shell",
+      "isBackground": true,
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "& '${workspaceFolder}/.venv/Scripts/python.exe' -m secureheal.cli twin-status --follow"
+      ],
+      "presentation": { "panel": "dedicated", "group": "08 - DIGITAL TWIN", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Run Tests",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/RUN-TESTS.ps1"],
+      "presentation": { "panel": "dedicated", "group": "09 - AUTOMATED TESTING", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: GitHub Status",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "git status; Write-Host '--- REMOTE ---'; git remote -v; Write-Host '--- BRANCH ---'; git branch --show-current; Write-Host '--- RECENT COMMITS ---'; git log -5 --oneline"
+      ],
+      "presentation": { "panel": "dedicated", "group": "10 - GITHUB STATUS", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Start All",
+      "dependsOrder": "parallel",
+      "dependsOn": [
+        "SecureHeal: System Check",
+        "SecureHeal: Start Backend",
+        "SecureHeal: Start Frontend",
+        "SecureHeal: Start Demo Application",
+        "SecureHeal: Agent Live Logs",
+        "SecureHeal: Live Monitoring",
+        "SecureHeal: Digital Twin Status",
+        "SecureHeal: Run Tests",
+        "SecureHeal: GitHub Status"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "runOptions": { "runOn": "folderOpen" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: First Setup",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/FIRST-SETUP.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Stop All",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/STOP-ALL.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Restart All",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/RESTART-ALL.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Client Demo",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/CLIENT-DEMO.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Run Experiments",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/RUN-EXPERIMENTS.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: GitHub Sync",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/GITHUB-SYNC.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureHeal: Project Health Check",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "& '${workspaceFolder}/.venv/Scripts/python.exe' -m secureheal.cli status"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

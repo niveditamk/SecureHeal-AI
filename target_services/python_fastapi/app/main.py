@@ -13,6 +13,7 @@ security flaw for automated detection, root-cause analysis, and repair testing.
 import os
 import pickle
 import subprocess
+import time
 import urllib.request
 from pathlib import Path
 
@@ -21,6 +22,15 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from .database import get_db_connection, init_db
+
+# Runtime telemetry & controlled synthetic fault state for SecureHeal-AI monitoring
+_METRICS = {
+    "request_count": 0,
+    "exception_count": 0,
+    "start_time": time.time(),
+    "active_fault": None,
+    "fault_details": {},
+}
 
 # --------------------------------------------------------------------------- #
 # VULNERABLE: CWE-798 — Hard-coded credentials
@@ -195,9 +205,88 @@ async def import_data(req: ImportRequest):
         raise HTTPException(status_code=400, detail=f"Import failed: {exc}")
 
 
-# --------------------------------------------------------------------------- #
-# Health check (safe)
-# --------------------------------------------------------------------------- #
+@app.middleware("http")
+async def track_requests(request: Request, call_next):
+    _METRICS["request_count"] += 1
+    fault = _METRICS.get("active_fault")
+    if fault == "high_latency" and not request.url.path.startswith("/internal/fault"):
+        import asyncio
+        await asyncio.sleep(0.35)
+    try:
+        response = await call_next(request)
+        if response.status_code >= 500:
+            _METRICS["exception_count"] += 1
+        return response
+    except Exception:
+        _METRICS["exception_count"] += 1
+        raise
+
+
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "python-fastapi-target"}
+    """Real health check testing DB connectivity and synthetic fault state."""
+    fault = _METRICS.get("active_fault")
+    if fault == "db_failure":
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unhealthy", "service": "python-fastapi-target", "db_connected": False, "error": "Database connection refused (synthetic fault)"},
+        )
+    if fault == "unhealthy":
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unhealthy", "service": "python-fastapi-target", "db_connected": True, "error": "Service health check failed"},
+        )
+    try:
+        conn = get_db_connection()
+        conn.execute("SELECT 1").fetchone()
+        conn.close()
+        db_ok = True
+    except Exception:
+        db_ok = False
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "service": "python-fastapi-target",
+        "version": app.version,
+        "db_connected": db_ok,
+        "active_fault": fault,
+    }
+
+
+@app.get("/metrics")
+async def service_metrics():
+    """Expose live runtime request and error counters for SecureHeal monitoring."""
+    req = _METRICS["request_count"]
+    exc = _METRICS["exception_count"]
+    return {
+        "service": "python-fastapi-target",
+        "version": app.version,
+        "uptime_seconds": round(time.time() - _METRICS["start_time"], 2),
+        "request_count": req,
+        "exception_count": exc,
+        "error_rate": round(exc / req, 4) if req > 0 else 0.0,
+        "active_fault": _METRICS["active_fault"],
+    }
+
+
+class FaultInjectRequest(BaseModel):
+    fault_type: str
+    details: dict = {}
+
+
+@app.post("/internal/fault/inject")
+async def inject_fault(req: FaultInjectRequest):
+    """Trigger an authorized controlled synthetic fault for SecureHeal demonstration."""
+    _METRICS["active_fault"] = req.fault_type
+    _METRICS["fault_details"] = req.details
+    if req.fault_type in ("exception_spike", "null_reference", "db_failure"):
+        _METRICS["exception_count"] += 3
+        _METRICS["request_count"] += 5
+    return {"status": "injected", "fault_type": req.fault_type}
+
+
+@app.post("/internal/fault/clear")
+async def clear_fault():
+    """Clear active synthetic faults."""
+    _METRICS["active_fault"] = None
+    _METRICS["fault_details"] = {}
+    return {"status": "cleared"}

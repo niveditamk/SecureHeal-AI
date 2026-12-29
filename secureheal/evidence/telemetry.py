@@ -118,10 +118,13 @@ class TelemetryProcessor:
     def extract_anomalies(self, telemetry: TelemetryData) -> list[dict]:
         """Find unusual patterns: high error rates, latency spikes, auth failures."""
         anomalies: list[dict] = []
-        traces = self.parse_otel_traces({"resourceSpans": []})  # Would use real data
+        if telemetry.traces and isinstance(telemetry.traces[0], dict) and "resourceSpans" in telemetry.traces[0]:
+            traces = self.parse_otel_traces(telemetry.traces[0])
+        else:
+            traces = list(telemetry.traces)
 
         # Detect error rate spikes
-        error_spans = [s for s in traces if s.get("has_error")]
+        error_spans = [s for s in traces if s.get("has_error") or s.get("status") == "ERROR"]
         if traces and len(error_spans) / len(traces) > 0.1:
             anomalies.append({
                 "type": "high_error_rate",

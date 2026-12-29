@@ -1,49 +1,61 @@
+# Environment & Secrets
+.env
+.env.local
+.env.production
+*.key
+*.pem
+*.pfx
+private_credentials/
+local_secrets/
+
 # Python
+.venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 *.egg-info/
+*.egg
+*.whl
+
+# Node / Frontend build
+node_modules/
+frontend/node_modules/
+frontend/dist/
 dist/
 build/
-*.egg
-.venv/
-venv/
-env/
 
-# Environment
-.env
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# Docker
-docker-compose.override.yml
-
-# Database
-*.db
-*.sqlite3
-
-# Testing
+# Testing & Coverage
 .pytest_cache/
+coverage/
 htmlcov/
 .coverage
 coverage.xml
 
-# ChromaDB
-chroma_data/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
+# Runtime / Local Databases / Logs / Generated Artifacts
 *.log
 logs/
+*.db
+*.sqlite
+*.sqlite3
+chroma_data/
+temporary_artifacts/
+runtime_data/
+generated_patches/
+.secureheal/
+SecureHeal-AI-Complete-Source.zip
 
-# Build artifacts
-*.whl
+# Binaries
+*.exe
+*.dll
+
+# IDE / OS (keep .vscode/ safe config tracked)
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+docker-compose.override.yml

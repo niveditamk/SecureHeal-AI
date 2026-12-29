@@ -1,121 +1,97 @@
-"""Agent 5 — Patch Verification.
+"""Agent 5 — Independent Patch Verification.
 
-Independently verifies candidate patches through functional, security,
-and regression checks.  Does NOT rely on the repair agent's self-assessment.
+Delegates verification to IndependentVerificationRunner (real syntax, build,
+pytest execution inside isolated replicas, live HTTP /health probing, API contract,
+security policy checks, and resource comparisons). An AI claim is NEVER treated
+as test evidence.
 """
 
 from __future__ import annotations
 
-import json
-
-from langchain_core.messages import HumanMessage, SystemMessage
+import time
+from pathlib import Path
 
 from secureheal.agents.base import BaseAgent
+from secureheal.config import PROJECT_ROOT
 from secureheal.orchestrator.state import SecureHealState
-
-SYSTEM_PROMPT = """\
-You are an independent patch verification specialist within SecureHeal-AI.
-
-Your role is to INDEPENDENTLY verify candidate patches. You must NOT rely on the
-repair agent's explanation or self-assessment.
-
-For each candidate patch, evaluate three dimensions:
-
-1. **Functional Verification** — Does the patch correctly fix the vulnerability?
-   - Does it address the specific CWE?
-   - Is the fix technically correct for the language?
-   - Does it handle edge cases?
-
-2. **Security Verification** — Does the patch introduce any NEW security weaknesses?
-   - Check for common mistakes (e.g., fixing SQLi but introducing XSS)
-   - Verify the fix follows secure coding best practices
-   - Check for information leakage in error messages
-
-3. **Regression Verification** — Does the patch preserve existing functionality?
-   - Are API contracts maintained?
-   - Are return types and response formats unchanged?
-   - Are existing features unaffected?
-
-For each patch, respond with:
-{
-  "patch_index": 0,
-  "functional_pass": true/false,
-  "functional_details": "...",
-  "security_pass": true/false,
-  "security_details": "...",
-  "regression_pass": true/false,
-  "regression_details": "...",
-  "overall_recommendation": "accept" | "reject" | "needs_revision",
-  "issues_found": ["...", "..."]
-}
-
-Respond with a JSON array of verification results. Do NOT wrap in markdown.
-"""
+from secureheal.repair.ranking import evaluate_and_rank_candidates
+from secureheal.verification.runner import verification_runner
 
 
 class PatchVerificationAgent(BaseAgent):
-    """Independently verifies candidate patches."""
+    """Independently executes tests and policy checks on candidate patches."""
 
     name = "patch_verification"
-    role = "Patch Verification Agent"
+    role = "Independent Patch Verification Agent"
 
     async def execute(self, state: SecureHealState) -> dict:
+        t0 = time.perf_counter()
         patches = state.get("candidate_patches", [])
         if not patches:
+            dur = round((time.perf_counter() - t0) * 1000, 2)
             return {
                 "verification_results": [],
                 "current_phase": "patch_verification",
-                "workflow_log": self.log_action(state, "No patches to verify"),
+                "workflow_log": self.log_action(
+                    state, "No patches to verify", status="SKIPPED", duration_ms=dur
+                ),
             }
 
-        llm = self.get_llm()
-        constraints = state.get("repair_constraints", [])
-        threat_report = state.get("threat_report", {})
+        language = str(state.get("language", "python"))
+        service_name = str(state.get("service_name", "python-fastapi-target"))
+        source_dir = str(
+            state.get("source_dir")
+            or (
+                PROJECT_ROOT / "target_services" / ("java_spring_boot" if language == "java" else "python_fastapi")
+            )
+        )
+        target_cwe = str((state.get("threat_report") or {}).get("cwe_id", ""))
 
-        messages = [
-            SystemMessage(content=SYSTEM_PROMPT),
-            HumanMessage(
-                content=(
-                    f"## Candidate Patches\n{json.dumps(patches, indent=2, default=str)}\n\n"
-                    f"## Original Threat Report\n{json.dumps(threat_report, indent=2, default=str)}\n\n"
-                    f"## Repair Constraints\n"
-                    + "\n".join(f"- {c}" for c in constraints)
-                    + f"\n\n## Language: {state.get('language', 'python')}\n"
+        results: list[dict] = []
+        for idx, patch in enumerate(patches):
+            if Path(source_dir).exists():
+                report = verification_runner.verify_candidate(
+                    candidate=patch,
+                    source_dir=source_dir,
+                    target_cwe=target_cwe,
+                    language=language,
+                    application_name=service_name,
                 )
-            ),
-        ]
-
-        response = await llm.ainvoke(messages)
-        try:
-            results = json.loads(response.content)
-            if isinstance(results, dict):
-                results = [results]
-        except json.JSONDecodeError:
-            # If LLM output is unparseable, mark all patches as needing revision
-            results = [
-                {
-                    "patch_index": i,
+            else:
+                report = {
+                    "status": "NOT_EXECUTED",
                     "functional_pass": False,
                     "security_pass": False,
                     "regression_pass": False,
-                    "overall_recommendation": "needs_revision",
-                    "issues_found": ["Verification output was not parseable"],
+                    "policy_pass": False,
+                    "total_tests": 0,
+                    "passed_tests": 0,
+                    "failed_tests": 0,
+                    "error_messages": [f"Source directory not found: {source_dir}"],
                 }
-                for i in range(len(patches))
-            ]
+            report["patch_index"] = idx
+            report["overall_recommendation"] = (
+                "accept" if report.get("status") == "PASSED" else "needs_revision"
+            )
+            results.append(report)
+
+        ranked_candidates = evaluate_and_rank_candidates(patches, results)
+        any_passed = any(r.get("status") == "PASSED" for r in results)
+        dur = round((time.perf_counter() - t0) * 1000, 2)
 
         return {
+            "candidate_patches": ranked_candidates,
             "verification_results": results,
             "current_phase": "patch_verification",
             "workflow_log": self.log_action(
                 state,
-                "Patch verification completed",
+                "Independent patch verification completed",
                 {
                     "patches_verified": len(results),
-                    "any_passed": any(
-                        r.get("functional_pass") and r.get("security_pass") and r.get("regression_pass")
-                        for r in results
-                    ),
+                    "any_passed": any_passed,
+                    "total_tests_run": sum(r.get("total_tests", 0) for r in results),
                 },
+                status="COMPLETED" if any_passed else "FAILED",
+                duration_ms=dur,
             ),
         }

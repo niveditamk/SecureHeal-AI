@@ -15,33 +15,38 @@ class SecureHealState(TypedDict, total=False):
     incident_id: str
     service_name: str
     language: Literal["java", "python"]
-    incident_classification: str  # e.g. 'sql_injection', 'xss', etc.
+    incident_classification: str
+    application_version: str
+    source_dir: str
 
     # --- Evidence Layer ---
-    evidence: list[dict]  # collected evidence items
+    evidence: list[dict]
 
     # --- Agent 1 output ---
-    threat_report: dict | None  # threat_type, cwe_id, severity, indicators, …
+    threat_report: dict | None
 
     # --- Agent 2 output ---
-    root_cause: dict | None  # hypothesis, confidence, evidence_ids, alternatives
+    root_cause: dict | None
 
-    # --- Agent 3 output ---
-    context_map: dict | None  # affected_files, vulnerable_functions, api_map, deps
+    # --- Agent 3 output + RAG ---
+    context_map: dict | None
+    retrieved_knowledge: list[dict]
 
     # --- Agent 4 inputs/outputs ---
-    repair_constraints: list[str]  # security & functional constraints for repair
-    candidate_patches: list[dict]  # generated patches
+    repair_constraints: list[str]
+    candidate_patches: list[dict]
 
-    # --- Agent 5 output ---
-    verification_results: list[dict]  # test/scan results per patch
+    # --- Agent 5 + Digital Twin output ---
+    verification_results: list[dict]
 
-    # --- Agent 6 output ---
-    approved_patch: dict | None  # the recommended/approved patch
-    deployment_status: str  # pending | approved | deployed | rolled_back | rejected
+    # --- Agent 6 + Governance output ---
+    approved_patch: dict | None
+    deployment_status: str  # pending | pending_approval | approved | deployed | rolled_back | rejected | developer_investigation_required | provider_unavailable
+    human_decision: dict | None
 
     # --- Orchestrator bookkeeping ---
-    workflow_log: list[dict]  # audit trail of agent actions
+    workflow_log: list[dict]
     current_phase: str
     error: str | None
     retry_count: int
+    cancelled: bool

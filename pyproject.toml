@@ -18,7 +18,8 @@ dependencies = [
     "langchain-google-genai>=2.1",
     "fastapi>=0.115",
     "uvicorn[standard]",
-    "sqlalchemy>=2.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "greenlet>=3.0",
     "asyncpg",
     "psycopg2-binary",
     "chromadb>=0.5",
@@ -34,6 +35,13 @@ dependencies = [
     "plotly",
     "python-dotenv",
     "aiosqlite",
+    "alembic>=1.13",
+    "networkx>=3.3",
+    "bcrypt>=4.0",
+    "pyjwt>=2.8",
+    "prometheus-client>=0.20",
+    "psutil>=5.9",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]

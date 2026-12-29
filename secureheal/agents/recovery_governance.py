@@ -1,124 +1,127 @@
 """Agent 6 — Recovery Governance.
 
-Prepares the human approval package: selects the best verified patch,
-generates a risk summary, deployment recommendation, and rollback plan.
+Applies deterministic governance policies, computes configurable risk scores,
+builds the 12-question XAI decision report, prepares human approval packages,
+and updates the Knowledge Graph.
 """
 
 from __future__ import annotations
 
-import json
+import time
 from datetime import datetime, timezone
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 from secureheal.agents.base import BaseAgent
+from secureheal.governance.approval import ApprovalGateway
+from secureheal.governance.risk_engine import build_xai_report, compute_deterministic_risk
+from secureheal.knowledge.graph import knowledge_graph
 from secureheal.orchestrator.state import SecureHealState
-
-SYSTEM_PROMPT = """\
-You are a recovery governance specialist within SecureHeal-AI.
-
-Your role is to prepare a complete human approval package. You must:
-
-1. Select the BEST candidate patch based on verification results.
-2. Generate a **risk summary** — what could go wrong if this patch is deployed.
-3. Provide a **deployment recommendation** — staged rollout strategy.
-4. Create a **rollback plan** — step-by-step instructions to revert if needed.
-5. Compile an **audit record** — complete trail of investigation and repair.
-
-The human reviewer will use your package to make the final approval decision.
-A patch is deployed ONLY after explicit human approval.
-
-Respond with a JSON object:
-{
-  "selected_patch_index": 0,
-  "risk_summary": {
-    "risk_level": "low" | "medium" | "high",
-    "risks": ["...", "..."],
-    "mitigations": ["...", "..."]
-  },
-  "deployment_recommendation": {
-    "strategy": "staged_rollout",
-    "stages": [
-      {"name": "canary", "traffic_percentage": 5, "duration": "1h", "monitoring": "..."},
-      {"name": "partial", "traffic_percentage": 25, "duration": "4h", "monitoring": "..."},
-      {"name": "full", "traffic_percentage": 100, "duration": "ongoing", "monitoring": "..."}
-    ]
-  },
-  "rollback_plan": {
-    "trigger_conditions": ["...", "..."],
-    "steps": ["...", "..."],
-    "estimated_rollback_time": "< 5 minutes",
-    "verification_after_rollback": "..."
-  },
-  "audit_summary": "..."
-}
-"""
 
 
 class RecoveryGovernanceAgent(BaseAgent):
-    """Prepares the human approval package and governs recovery."""
+    """Evaluates verified candidates, computes risk, and prepares approval packages."""
 
     name = "recovery_governance"
     role = "Recovery Governance Agent"
 
     async def execute(self, state: SecureHealState) -> dict:
+        t0 = time.perf_counter()
         patches = state.get("candidate_patches", [])
         verification = state.get("verification_results", [])
 
         if not patches or not verification:
+            dur = round((time.perf_counter() - t0) * 1000, 2)
             return {
                 "approved_patch": None,
                 "deployment_status": "rejected",
                 "current_phase": "governance_review",
-                "workflow_log": self.log_action(state, "No verified patches — cannot proceed"),
+                "workflow_log": self.log_action(
+                    state, "No verified patches — cannot proceed", status="FAILED", duration_ms=dur
+                ),
             }
 
-        # Find patches that passed all checks
-        passed_indices = [
-            r.get("patch_index", i)
-            for i, r in enumerate(verification)
-            if r.get("functional_pass") and r.get("security_pass") and r.get("regression_pass")
+        eligible_pairs = [
+            (i, p, verification[i] if i < len(verification) else {})
+            for i, p in enumerate(patches)
+            if p.get("eligible") or (
+                (verification[i] if i < len(verification) else {}).get("functional_pass")
+                and (verification[i] if i < len(verification) else {}).get("security_pass")
+                and (verification[i] if i < len(verification) else {}).get("regression_pass")
+            )
         ]
 
-        if not passed_indices:
+        if not eligible_pairs:
+            dur = round((time.perf_counter() - t0) * 1000, 2)
             return {
                 "approved_patch": None,
-                "deployment_status": "rejected",
+                "deployment_status": "developer_investigation_required",
                 "current_phase": "governance_review",
-                "workflow_log": self.log_action(state, "No patches passed verification"),
+                "workflow_log": self.log_action(
+                    state,
+                    "No candidates satisfied mandatory verification criteria — requesting developer investigation",
+                    status="FAILED",
+                    duration_ms=dur,
+                ),
             }
 
-        llm = self.get_llm()
+        # Select highest-ranked eligible candidate
+        eligible_pairs.sort(key=lambda item: float(item[1].get("rank_score", 0.0)), reverse=True)
+        selected_idx, selected_patch, selected_ver = eligible_pairs[0]
 
-        messages = [
-            SystemMessage(content=SYSTEM_PROMPT),
-            HumanMessage(
-                content=(
-                    f"## Verified Patches (indices that passed: {passed_indices})\n"
-                    f"{json.dumps(patches, indent=2, default=str)}\n\n"
-                    f"## Verification Results\n{json.dumps(verification, indent=2, default=str)}\n\n"
-                    f"## Threat Report\n{json.dumps(state.get('threat_report', {}), indent=2, default=str)}\n\n"
-                    f"## Root Cause\n{json.dumps(state.get('root_cause', {}), indent=2, default=str)}\n\n"
-                    f"## Service: {state.get('service_name')}\n"
-                )
-            ),
-        ]
+        threat = state.get("threat_report") or {}
+        rca = state.get("root_cause") or {}
+        evidence = state.get("evidence", [])
+        ctx = state.get("context_map") or {}
 
-        response = await llm.ainvoke(messages)
-        try:
-            governance_package = json.loads(response.content)
-        except json.JSONDecodeError:
-            governance_package = {
-                "selected_patch_index": passed_indices[0] if passed_indices else 0,
-                "risk_summary": {"risk_level": "medium", "risks": [], "mitigations": []},
-                "deployment_recommendation": {"strategy": "manual_review_required"},
-                "rollback_plan": {"steps": ["Revert to previous version"]},
-                "audit_summary": response.content,
-            }
+        risk_assessment = compute_deterministic_risk(
+            candidate=selected_patch,
+            verification=selected_ver,
+            evidence_count=len(evidence),
+            dependency_impact_count=len(ctx.get("dependency_analysis", [])),
+            rollback_available=True,
+            root_cause_confidence=rca.get("confidence"),
+            severity=str(threat.get("severity", "medium")),
+        )
 
-        # Build the approved patch record
-        selected_idx = governance_package.get("selected_patch_index", 0)
-        selected_patch = patches[selected_idx] if selected_idx < len(patches) else patches[0]
+        incident_meta = {
+            "incident_id": state.get("incident_id"),
+            "service_name": state.get("service_name"),
+            "language": state.get("language"),
+            "classification": state.get("incident_classification"),
+            "severity": threat.get("severity", "medium"),
+            "application_version": state.get("application_version", "1.0.0"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        xai_report = build_xai_report(
+            incident=incident_meta,
+            evidence=evidence,
+            threat_report=threat,
+            root_cause=rca,
+            candidate=selected_patch,
+            verification=selected_ver,
+            risk_assessment=risk_assessment,
+        )
+
+        gateway = ApprovalGateway()
+        review_pkg = gateway.prepare_review_package(
+            incident_id=str(state.get("incident_id", "")),
+            patches=patches,
+            verification_results=verification,
+        )
+
+        governance_package = {
+            "selected_patch_index": selected_idx,
+            "risk_summary": {
+                "risk_level": risk_assessment["risk_level"].lower(),
+                "risk_score": risk_assessment["risk_score"],
+                "factors": risk_assessment["factors"],
+                "contributions": risk_assessment.get("contributions", {}),
+            },
+            "xai_report": xai_report,
+            "deployment_recommendation": review_pkg["deployment_recommendation"],
+            "rollback_plan": review_pkg["rollback_plan"],
+            "audit_summary": xai_report["why_candidate_recommended"],
+        }
 
         approved_patch = {
             **selected_patch,
@@ -127,13 +130,33 @@ class RecoveryGovernanceAgent(BaseAgent):
             "prepared_at": datetime.now(timezone.utc).isoformat(),
         }
 
+        # Update persistent Knowledge Graph
+        try:
+            knowledge_graph.record_incident_trace(
+                incident_id=str(state.get("incident_id", "")),
+                service_name=str(state.get("service_name", "")),
+                classification=str(state.get("incident_classification", "")),
+                evidence_items=evidence,
+                root_cause=rca,
+                candidates=patches,
+            )
+        except Exception:
+            pass
+
+        dur = round((time.perf_counter() - t0) * 1000, 2)
         return {
             "approved_patch": approved_patch,
             "deployment_status": "pending_approval",
             "current_phase": "governance_review",
             "workflow_log": self.log_action(
                 state,
-                "Governance review completed — awaiting human approval",
-                {"selected_patch_index": selected_idx, "risk_level": governance_package.get("risk_summary", {}).get("risk_level")},
+                "Governance package prepared — awaiting authenticated human approval",
+                {
+                    "selected_patch_index": selected_idx,
+                    "risk_level": risk_assessment["risk_level"],
+                    "risk_score": risk_assessment["risk_score"],
+                },
+                status="COMPLETED",
+                duration_ms=dur,
             ),
         }

@@ -162,186 +162,78 @@ def parse_python_source(
     source_code: str,
     file_path: str = "<unknown>",
 ) -> SourceCodeContext:
-    """Parse Python source code using Tree-sitter and extract structural elements.
+    """Parse Python source code using Python AST (with regex fallback on syntax errors)."""
+    import ast
 
-    Args:
-        source_code: Python source code string
-        file_path: Path to the source file (for error reporting)
-
-    Returns:
-        SourceCodeContext with extracted functions, classes, imports, and endpoints
-    """
-    if not TREE_SITTER_AVAILABLE:
-        logger.warning("Tree-sitter not available — returning fallback context")
-        return _fallback_python_parse(source_code, file_path)
-
-    parser = get_parser()
-    if parser is None:
-        return _fallback_python_parse(source_code, file_path)
+    functions: list[ParsedFunction] = []
+    classes: list[ParsedClass] = []
+    imports: list[ParsedImport] = []
 
     try:
-        # Parse the source code
-        tree = parser.parse(bytes(source_code, "utf-8"))
-        root_node = tree.root_node
-
-        functions: list[ParsedFunction] = []
-        classes: list[ParsedClass] = []
-        imports: list[ParsedImport] = []
-
-        # Walk the AST to find functions, classes, and imports
-        def walk_node(node: Node, depth: int = 0):
-            if node is None:
-                return
-
-            # Get node type and text
-            node_type = node.type
-            node_text = node_text_from_node(node)
-
-            # Find function definitions
-            if node_type == "function_definition":
-                func_name = ""
-                start_line = node.start_point.row + 1
-                end_line = node.end_point.row + 1
-                is_async = False
-
-                # Check for async
-                for child in node.children:
-                    if child.type == "async_function_definition":
-                        is_async = True
-                        break
-
-                # Get function name
-                for child in node.children:
-                    if child.type == "identifier":
-                        func_name = child_text(child)
-                        break
-
-                # Get parameters
-                params = []
-                for child in node.children:
-                    if child.type == "parameters":
-                        for param in child.children:
-                            if param.type == "identifier":
-                                params.append(child_text(param))
-
-                # Get return type
-                return_type = None
-                for child in node.children:
-                    if child.type == "return_type":
-                        return_type = child_text(child)
-
-                func = ParsedFunction(
-                    name=func_name or "unknown",
-                    file_path=file_path,
-                    start_line=start_line,
-                    end_line=end_line,
-                    parameters=params,
-                    return_type=return_type,
-                    is_async=is_async,
-                )
-                functions.append(func)
-
-            # Find class definitions
-            elif node_type == "class_definition":
-                class_name = ""
-                start_line = node.start_point.row + 1
-                end_line = node.end_point.row + 1
-
-                for child in node.children:
-                    if child.type == "class_name":
-                        class_name = child_text(child)
-                        break
-
-                # Extract methods from the class
-                methods: list[ParsedFunction] = []
-                # Look for function_definition children within this class range
-                for child in node.children:
-                    if child.type == "function_definition":
-                        func_name = ""
-                        func_start = child.start_point.row + 1
-                        func_end = child.end_point.row + 1
-
-                        for gc in child.children:
-                            if gc.type == "identifier":
-                                func_name = child_text(gc)
-                                break
-
-                        params = []
-                        for gc2 in child.children:
-                            if gc2.type == "parameters":
-                                for gc3 in gc2.children:
-                                    if gc3.type == "identifier":
-                                        params.append(child_text(gc3))
-
-                        ret_type = None
-                        for gc2 in child.children:
-                            if gc2.type == "return_type":
-                                ret_type = child_text(gc2)
-
-                        func = ParsedFunction(
-                            name=func_name or "unknown",
-                            file_path=file_path,
-                            start_line=func_start,
-                            end_line=func_end,
-                            parameters=params,
-                            return_type=ret_type,
-                            is_async=False,
-                        )
-                        methods.append(func)
-
-                cls = ParsedClass(
-                    name=class_name or "UnknownClass",
-                    file_path=file_path,
-                    start_line=start_line,
-                    end_line=end_line,
-                    methods=methods,
-                )
-                classes.append(cls)
-
-            # Find import statements
-            elif node_type == "import_statement" or node_type == "import_from":
-                import_name = ""
-                import_alias = None
-                is_wildcard = False
-
-                for child in node.children:
-                    if child.type == "dotted_name":
-                        import_name = child_text(child)
-                    elif child.type == "as_name":
-                        import_alias = child_text(child)
-                    elif child.type == "star":
-                        is_wildcard = True
-
-                # Only add if we have a meaningful import name
-                if import_name:
-                    imp = ParsedImport(
-                        name=import_name,
-                        alias=import_alias,
-                        line=node.start_point.row + 1,
-                        is_wildcard=is_wildcard,
+        tree = ast.parse(source_code)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                params = [a.arg for a in node.args.args]
+                ret = ast.unparse(node.returns) if getattr(node, "returns", None) else None
+                functions.append(
+                    ParsedFunction(
+                        name=node.name,
+                        file_path=file_path,
+                        start_line=node.lineno,
+                        end_line=getattr(node, "end_lineno", node.lineno) or node.lineno,
+                        parameters=params,
+                        return_type=ret,
+                        is_async=isinstance(node, ast.AsyncFunctionDef),
                     )
-                    imports.append(imp)
-
-            # Recurse into children
-            for child in node.children:
-                walk_node(child, depth + 1)
-
-        walk_node(root_node)
-
-        # Also extract API endpoints from decorator patterns
-        api_endpoints = _extract_python_api_endpoints(source_code)
-
+                )
+            elif isinstance(node, ast.ClassDef):
+                methods = [
+                    ParsedFunction(
+                        name=child.name,
+                        file_path=file_path,
+                        start_line=child.lineno,
+                        end_line=getattr(child, "end_lineno", child.lineno) or child.lineno,
+                        parameters=[a.arg for a in child.args.args],
+                        is_async=isinstance(child, ast.AsyncFunctionDef),
+                    )
+                    for child in node.body
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                ]
+                classes.append(
+                    ParsedClass(
+                        name=node.name,
+                        file_path=file_path,
+                        start_line=node.lineno,
+                        end_line=getattr(node, "end_lineno", node.lineno) or node.lineno,
+                        methods=methods,
+                    )
+                )
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    imports.append(
+                        ParsedImport(name=alias.name, alias=alias.asname, line=node.lineno)
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                for alias in node.names:
+                    imports.append(
+                        ParsedImport(
+                            name=f"{mod}.{alias.name}" if mod else alias.name,
+                            alias=alias.asname,
+                            line=node.lineno,
+                            is_wildcard=(alias.name == "*"),
+                        )
+                    )
         return SourceCodeContext(
             file_path=file_path,
             language="python",
             functions=functions,
             classes=classes,
             imports=imports,
-            api_endpoints=api_endpoints,
+            api_endpoints=_extract_python_api_endpoints(source_code),
         )
-
-    except Exception as e:
-        logger.error("Error parsing Python source %s: %s", file_path, e)
+    except SyntaxError as exc:
+        logger.warning("AST parse syntax error in %s (%s); using regex fallback", file_path, exc)
         return _fallback_python_parse(source_code, file_path)
 
 

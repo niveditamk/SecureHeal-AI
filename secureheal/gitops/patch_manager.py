@@ -239,11 +239,11 @@ class PatchManager:
             # Generate diff
             diff = self.generate_diff(original_code, patched_code, file_path)
             if diff:
-                diff_path = str(Path(self.repo_path) / f".secureheal{diff_path.replace(self.repo_path, '')}")
                 # Save diff to storage
                 diff_file = Path(self.repo_path) / ".secureheal" / f"diff_{Path(file_path).name}"
                 diff_file.parent.mkdir(parents=True, exist_ok=True)
-                diff_file.write_text(diff)
+                diff_file.write_text(diff, encoding="utf-8")
+                diff_path = str(diff_file)
                 logger.debug("Saved diff to %s", diff_file)
 
             # Write the patched code
